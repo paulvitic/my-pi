@@ -19,7 +19,7 @@ Only the Connection Manager and Browser Extension exist today. Concepts marked
 
 ## Implementation
 
-- [Browser Control POC](/browser-control.md) — the WebSocket server + Chrome MV3 extension that works today
+- [Browser Control](/browser-control.md) — the WebSocket server, Chrome MV3 extension and MCP surface that work today, and how to run them
 - [Troubleshooting](/troubleshooting.md) — connection issues and development fixes
 
 ## Decisions

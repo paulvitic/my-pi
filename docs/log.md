@@ -2,6 +2,14 @@
 
 ## 2026-12-13
 
+* **Update**: Archive-time sync for `add-browser-control-mcp-surface`. Rewrote
+  [browser-control](/browser-control.md) (approval-first model, read-page, MCP surface, known
+  gaps; dropped the stale 87-test and "connects automatically" claims). Updated
+  [architecture](/architecture.md) (MCP surface now built, approval flow, dual-layer safety),
+  [auth-model](/auth-model.md) (pairing code file, mutation approval) and added an
+  implementation note to [ADR 003](/decisions/003-browser-control-evolution.md). Also repointed
+  source links that still targeted the pre-archive path of `project-restructure-and-documentation`.
+
 * **Update**: Added a "Running as an MCP Server" runbook section to
   [browser-control](/browser-control.md) (Pi wiring, stderr pairing code, tool overview).
   Other statements on that page still describe the POC (direct `write-field`, "no

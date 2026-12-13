@@ -40,6 +40,10 @@ The Connection Manager authenticates extension connections with a shared pairing
   connected-client state. The connection is loopback-bound (`127.0.0.1:8765`), which is
   the actual mitigation, not secrecy of the token in transit.
 - Pairing state is **in-memory only** and lost on restart.
+- When run as the MCP server (`mcp-stdio.js`), the code is printed to stderr and written to a
+  0600 file (`$XDG_RUNTIME_DIR/my-pi/pairing-code`, removed on exit) because the harness may
+  hide stderr. No MCP tool returns it: tool output passes through an agent that reads
+  untrusted pages.
 
 This is appropriate for a local POC where the trust boundary is the user's own machine.
 It is not an authentication model for a multi-user service.
@@ -49,7 +53,8 @@ It is not an authentication model for a multi-user service.
 Distinct from identity, but enforced at the same layer per
 [`specs/safety-controls/spec.md`](../openspec/specs/safety-controls/spec.md):
 
-- Submit-like commands are refused server-side (`index.js`, pattern list around line 214)
+- No page mutation runs without the user's explicit approval in the extension popup; direct
+  mutation commands are refused server-side (`index.js`, `dispatchCommand`) and by the extension
 - Execution pauses on CAPTCHA/OTP challenges and resumes only after the user resolves them
 - Sensitive field values stay in memory for the session; never persisted to disk
 
@@ -74,5 +79,5 @@ the outcome here or as an ADR. Do not backfill them from this file.
 ## Related Documentation
 
 - [Architecture Overview](/architecture.md) - System design context
-- [Browser Control POC](/browser-control.md) - Current implementation details
+- [Browser Control](/browser-control.md) - Current implementation details
 - [ADR: Database Choice](/decisions/002-database-choice.md) - Where session data would live

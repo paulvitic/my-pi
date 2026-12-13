@@ -1,10 +1,13 @@
 ---
 type: Runbook
-title: "Browser Control POC"
+title: "Browser Control"
 tags: [my-pi]
 status: stable
-generated: { by: pi/claude-sonnet-5-5, at: 2026-12-13T12:10:00Z }
+generated: { by: pi/claude-sonnet-5-5, at: 2026-12-13T14:00:00Z }
 sources:
+  - id: change
+    resource: ../openspec/changes/archive/2026-12-13-add-browser-control-mcp-surface/proposal.md
+    title: add-browser-control-mcp-surface (archived change)
   - id: mcp-stdio
     resource: ../services/connection-manager/mcp-stdio.js
     title: Stdio entry for the browser-control MCP server
@@ -13,85 +16,66 @@ sources:
     title: MCP tool surface
 ---
 
-# Browser Control POC
+# Browser Control
 
-## Status: ✅ COMPLETE (16/16 tasks)
+## Status
 
-## What Was Built
+Working end to end, including agent access over MCP. The user has driven it against a real
+logged-in web app from Pi: read pages, navigate, and approve proposed actions.
 
-A minimal proof-of-concept for controlling a logged-in browser tab via WebSocket commands from a local server, as part of exploring AI agent architectures for web-based tax declarations.
+## What Exists
 
-## Architecture Delivered
+A local Node server and a Chrome MV3 extension let an agent work in the user's own logged-in
+browser tab. Reads are direct; every change to the page is a *proposal* the user must accept
+in the extension popup.
 
-### Control Server (Node.js)
-- WebSocket server bound to loopback (ws://127.0.0.1:8765)
-- Pairing handshake with shared-token authentication
-- Command dispatch with correlation IDs and timeout handling
-- In-memory audit logging (append-only, no persistence)
-- Server-side safety controls (refuses submit-like commands)
+### Connection Manager (`services/connection-manager/`)
+- WebSocket server bound to loopback (`ws://127.0.0.1:8765`), pairing code per startup
+- `dispatchCommand` (direct, read-only) and `proposeCommand` (approval-gated), with
+  correlation IDs and timeouts
+- In-memory, append-only audit log, including approval decisions
+- Server-side safety: direct page mutations are refused and audited
+- MCP tool surface on stdio (`mcp-server.js`, entry `mcp-stdio.js`) — see below
 
-### Browser Extension (Chrome MV3)
-- WebSocket client with automatic reconnection
-- Client-side pairing verification
-- Command execution in active tab:
-  - `navigate`: Navigate to URL
-  - `read-field`: Read field value by selector
-  - `write-field`: Write value to field by selector
-- Safety controls:
-  - Refuses submit-like commands
-  - Challenge detection (CAPTCHA/OTP) with user notification
-- Structured error handling for all failure modes
+### Browser Extension (`packages/browser-extension/`)
+- WebSocket client, manual pairing from the popup, user-selected bridged tab
+- Direct commands: `navigate`, `read-field`, `read-page`
+- Approved actions (proposals only): `write-field`, `select-option`, `set-checkbox`,
+  `click`, `submit` — addressed by element number from `read-page` or by CSS selector
+- Popup approval view: target element, value or link destination (derived by the
+  extension, password values masked), expiry countdown
+- Challenge detection (CAPTCHA/OTP) after `navigate`
 
-### Shared Message Types
-- Commands: `{ id, name, params }`
-- Results: `{ id, outcome, data? }`
-- Serialization/deserialization utilities
+### Shared Types (`packages/types/`)
+- Command, proposal and result envelopes, the mutation/read-only action vocabulary,
+  `read-page` limits and element-index error codes
 
-## Test Coverage
+## Key Design Decisions
 
-**87 tests passing:**
-- Message serialization round-trips
-- Server connection tracking
-- Pairing handshake validation
-- Command dispatch and executor availability
-- Extension pairing state management
-- Audit log operations
-- Safety controls - submit refusal
-- Challenge detection heuristics
-- Sensitive data handling
-- Tab bridging
-- Manual pairing flows
-- Proposal/approval workflows
+1. **Loopback WebSocket**: full-duplex channel, server independent of browser lifecycle
+2. **Correlation IDs**: typed message contract for request/response tracking
+3. **Deterministic execution**: no reasoning in the browser layer; the agent decides
+4. **Approval for every page mutation**: text entry, selection, clicks and submits all need
+   an explicit Accept, because a link or a field cannot be reliably classified as harmless.
+   Auto-approval for low-risk actions is a possible future policy, not built.
+5. **In-memory audit**: append-only, no disk persistence
+6. **One process, both ends**: the MCP surface lives in the connection manager
+   ([ADR 003](/decisions/003-browser-control-evolution.md)) and drives `ControlServer`
+   in-process, the same way the CLI does
 
-## Key Design Decisions Implemented
+## Demo and Manual Driving
 
-1. **WebSocket on loopback** (D1): Full-duplex control channel, server independent of browser lifecycle
-2. **Correlation IDs** (D2): Typed message contract enabling request/response tracking
-3. **Deterministic execution** (D3): No LLM reasoning in POC, pure command plumbing
-4. **Dual-layer safety** (D4): Both server and extension refuse dangerous commands
-5. **In-memory audit** (D5): Append-only log with no disk persistence
-6. **Graceful degradation** (D6): Clear error messages for all failure modes
-
-## Demo Script
-
-Run the end-to-end demonstration:
 ```bash
-node tests/e2e-demo.js
+node tests/e2e-demo.js     # scripted: navigate, read-field, approved write-field
+pnpm start:cli             # interactive: exec read-page / propose click {"index":3}
 ```
-
-This shows:
-- Server startup and extension pairing
-- Three commands dispatched (navigate, read-field, write-field)
-- Results captured with structured outcomes
-- Audit log verification
 
 ## Loading the Extension for Manual Testing
 
-1. Start the server: `npm run start:server`
-2. Open Chrome → `chrome://extensions/`
-3. Enable "Developer mode"
-4. Click "Load unpacked" → select `packages/browser-extension/`
-5. Extension connects automatically and pairs with server
+1. Start a server: `pnpm start:cli` or `pnpm start:mcp` (prints and stores a pairing code)
+2. Open Chrome → `chrome://extensions`, enable "Developer mode"
+3. "Load unpacked" → select `packages/browser-extension/`
+4. Open the extension popup, enter the pairing code, click Connect, then select the tab to bridge
 
 ## Running as an MCP Server (for agents)
 
@@ -136,56 +120,38 @@ exercises the real stdio process against a stub extension.
 
 [^mcp-stdio]: `services/connection-manager/mcp-stdio.js`, `mcp-server.js`
 
-## Safety Features Verified
+## Safety Properties
 
-✓ No auto-submit enforced on both layers  
-✓ Challenge detection pauses execution and notifies user  
-✓ Sensitive data cleared on disconnect  
-✓ No persistent storage of credentials or tokens  
-✓ All actions logged with outcomes  
+- Page mutations never run as direct commands: refused by the server (audited) and by the
+  extension (`approval-required`)
+- Unanswered or rejected proposals change nothing and are audited
+- Stale element numbers fail loudly instead of guessing another element
+- Password values are never returned by `read-page`
+- Challenge detection after `navigate` pauses and notifies the user (not yet after click/submit)
+- Sensitive data is held in memory only and cleared on disconnect
 
-## Next Steps (Out of POC Scope)
+## Known Gaps
 
-Per the proposal, future work could include:
-- LLM reasoning loop to generate commands dynamically
-- Real tax portal integration (with proper security review)
-- Persistent encrypted storage for session continuity
-- Multi-tab coordination
-- Advanced challenge handling strategies
+- No challenge check after a click or submit that lands on a CAPTCHA
+- `read-field` (CLI/WebSocket path, not an MCP tool) can still read a password field's value
+- Popup UX is basic: tab selection list, proposal layout
+- Pairing is a manually copied code; no activation lifecycle
 
 ## File Structure
 
 ```
 services/connection-manager/
-  index.js              # Control server
+  index.js              # Control server (dispatch, proposals, gating)
+  mcp-server.js         # MCP tools -> ControlServer calls
+  mcp-stdio.js          # stdio entry (stdout = MCP only; pairing code to stderr/file)
   audit-log.js          # Audit logging
   cli.js                # Interactive CLI driver
 
 packages/browser-extension/
-  manifest.json         # Extension manifest
-  background.js         # Service worker
-  popup.html            # Status popup UI
-  popup.js              # Popup script
+  manifest.json  background.js  popup.html  popup.js
 
 packages/types/
-  messages.js           # Message types and serialization
+  messages.js           # Envelopes, action vocabulary, limits
 
-tests/
-  *.test.js             # Comprehensive test suite
-  e2e-demo.js           # End-to-end demonstration
+tests/                  # node --test; jsdom fixtures for page-side code
 ```
-
-## Validation
-
-All OpenSpec tasks completed:
-- ✅ Project scaffolding
-- ✅ Control channel server-side
-- ✅ Browser extension client-side
-- ✅ Audit logging
-- ✅ Safety controls
-- ✅ End-to-end demonstration
-- ✅ Manual pairing
-- ✅ Tab bridging
-- ✅ Action approval flow
-
-**Total: 16/16 original tasks + enhancements, 87/87 tests passing**

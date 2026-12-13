@@ -1,3 +1,10 @@
+---
+type: Reference
+title: "Database Strategy"
+tags: [my-pi]
+status: stable
+---
+
 # Database Strategy
 
 > **Status:** Decision recorded, not yet implemented. No database is set up in this
@@ -14,7 +21,7 @@ Use a **polyglot persistence** approach with two specialized databases:
 1. **Neo4j** - For knowledge graph and semantic relationships
 2. **PostgreSQL** - For operational data and session management
 
-Captured in [ADR 002](decisions/002-database-choice.md). The decision is recorded now so
+Captured in [ADR 002](/decisions/002-database-choice.md). The decision is recorded now so
 future changes follow the plan; **setting up either database is out of scope** for the
 restructuring change that produced this document.
 
@@ -61,5 +68,5 @@ remain open questions.
 
 ## Related Documentation
 
-- [Architecture Overview](architecture.md) - System design context
-- [ADR: Database Choice](decisions/002-database-choice.md) - Formal decision record
+- [Architecture Overview](/architecture.md) - System design context
+- [ADR: Database Choice](/decisions/002-database-choice.md) - Formal decision record

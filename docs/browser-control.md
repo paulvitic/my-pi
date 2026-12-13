@@ -1,3 +1,10 @@
+---
+type: Runbook
+title: "Browser Control POC"
+tags: [my-pi]
+status: stable
+---
+
 # Browser Control POC
 
 ## Status: ✅ COMPLETE (16/16 tasks)

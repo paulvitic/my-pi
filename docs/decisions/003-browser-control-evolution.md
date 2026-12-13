@@ -1,3 +1,10 @@
+---
+type: Reference
+title: "ADR 003: Browser Control Evolution — Connection Manager + MCP Split"
+tags: [my-pi]
+status: stable
+---
+
 # ADR 003: Browser Control Evolution — Connection Manager + MCP Split
 
 > **Provenance:** The *decision* — splitting browser control into a Connection Manager and
@@ -148,9 +155,9 @@ The extension runs in the user's browser with the user's credentials and tabs. I
 
 Not planned, listed only so known gaps are visible:
 
-- Audit log persistence (candidate: PostgreSQL, per [ADR 002](002-database-choice.md))
+- Audit log persistence (candidate: PostgreSQL, per [ADR 002](/decisions/002-database-choice.md))
 - Multi-browser / multi-tab coordination
-- Identity and authorization work — see [auth-model.md](../auth-model.md) for what is and
+- Identity and authorization work — see [auth-model.md](/auth-model.md) for what is and
   is not decided; most of that area is still open
 
 ## Boundaries (Rules for Future Changes)
@@ -163,10 +170,10 @@ Not planned, listed only so known gaps are visible:
 
 ## References
 
-- [Browser Control POC](../browser-control.md) — what was built and how to run it
-- [Architecture Overview](../architecture.md) — where these services sit in the platform
-- [Auth Model](../auth-model.md) — pairing and identity design
-- [ADR 001: Monorepo Structure](001-monorepo-structure.md) — why `services/` and `packages/`
+- [Browser Control POC](/browser-control.md) — what was built and how to run it
+- [Architecture Overview](/architecture.md) — where these services sit in the platform
+- [Auth Model](/auth-model.md) — pairing and identity design
+- [ADR 001: Monorepo Structure](/decisions/001-monorepo-structure.md) — why `services/` and `packages/`
 - OpenSpec specs: `action-approval`, `action-audit-log`, `browser-action-execution`, `extension-command-channel`, `safety-controls`
 
 ## Review History

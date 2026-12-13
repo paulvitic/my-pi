@@ -9,10 +9,10 @@ context: |
   - 002-database-choice.md: Neo4j for knowledge graphs, PostgreSQL for operational data
   - 003-browser-control-evolution.md: Connection Manager + MCP split architecture
   
-  Additional documentation:
-  - docs/architecture.md: High-level system design and multi-service vision
-  - docs/database-strategy.md: Data persistence approach and rationale
-  - docs/auth-model.md: User/agent identity and IdP integration
+  Additional documentation (an OKF v0.2 vault; see docs/index.md):
+  - docs/architecture.md: Current system design and multi-service direction
+  - docs/database-strategy.md: Persistence decision and rationale (recorded, not implemented)
+  - docs/auth-model.md: The pairing handshake that exists today, plus open questions
   - docs/browser-control.md: Current POC implementation details
   - docs/troubleshooting.md: Common development issues and solutions
   
@@ -46,6 +46,50 @@ documentation:
     or copy docs/ content into the personal vault. Cross-project recall reads from
     ~/.llm-wiki/ only; it must never write to docs/.
 
+  # Archive-time sync of high-level project knowledge.
+  # Scope is deliberately narrow: keep the vault's durable claims true after a change
+  # lands. It is NOT a mirror of OpenSpec content.
+  vault_sync:
+    when: archive
+    instruction: |
+      At archive time, judge whether the completed change left any durable statement in
+      docs/ untrue or materially stale, and if so update those pages using the
+      okf-knowledge skill (Update operation: edit in place, refresh generated.at,
+      extend sources, append to docs/log.md).
+
+      Ask: does any concept page now describe architecture, structure, or behaviour in
+      a way that contradicts the shipped result? Typical triggers are a new service or
+      package, a changed directory layout, a replaced component, a newly decided
+      topic that docs/ previously listed as open, or an ADR whose decision was
+      reversed or extended.
+
+    do_not_duplicate: |
+      The vault must NOT restate what OpenSpec already owns as the source of truth:
+      - capability specs under openspec/specs/
+      - archived change folders under openspec/changes/archive/
+      - proposal/design/tasks prose for individual changes
+
+      Do not copy spec deltas into docs/, do not write per-change summaries into the
+      vault, and do not create one docs/ page per archived change. If a fact is already
+      authoritative in a spec, link to it rather than paraphrasing it; paraphrase drifts
+      out of sync while links do not.
+
+      The vault's job is the durable, high-level project picture: how the system is put
+      together, why structural choices were made, and what is currently true about it.
+
+    record_outcome: |
+      Always state the outcome in the archive summary, using one of:
+      - "vault updated" plus the pages touched
+      - "no vault update needed" with a one-line reason (e.g. the change touched only
+        tests, or corrected internals already described accurately)
+      This keeps the gate auditable instead of an optional afterthought.
+
+    provenance: |
+      Vault edits follow the same evidence bar as the rest of docs/: claims must trace
+      to shipped code, an accepted ADR, or an archived change. Analysis that goes beyond
+      the recorded decision stays labelled supplementary. Never fill a docs/ gap at
+      archive time with plausible detail merely to make a page look complete.
+
 # Per-artifact rules
 rules:
   proposal:
@@ -70,3 +114,9 @@ operations:
       - Confirm the change branch is merged to main before archiving.
       - Archive on main only via a pull request, since main is protected.
       - Summarize the archive outcome before finishing.
+
+      # --- Vault sync gate (see documentation.vault_sync) ---
+      - Before moving the change folder, run the vault sync check described in
+        documentation.vault_sync and act on its result.
+      - Report the vault decision in the archive summary even when the answer is "no
+        update needed", so the check is visibly performed rather than silently skipped.

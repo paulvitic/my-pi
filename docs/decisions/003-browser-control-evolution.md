@@ -1,8 +1,19 @@
 # ADR 003: Browser Control Evolution — Connection Manager + MCP Split
 
+> **Provenance:** The *decision* — splitting browser control into a Connection Manager and
+> a separate future MCP service — is recorded in
+> [design.md](../../openspec/changes/project-restructure-and-documentation/design.md),
+> which states that "Browser control MCP (future) will be a separate service that proxies
+> to connection manager" and rejects an immediate wrapper as premature.
+>
+> The detailed responsibility breakdowns, rationale, consequences, boundaries, and phase
+> plans below are **supplementary analysis** added during documentation. They are a
+> reasonable elaboration but were not the recorded decision, and nothing here is binding
+> on a future change until that change re-examines it.
+
 ## Status
 
-✅ Accepted
+✅ Accepted (decision); details proposed, not yet ratified
 
 ## Date
 
@@ -12,13 +23,13 @@
 
 The browser control POC delivered a working WebSocket path from a local Node server to a Chrome MV3 extension, with pairing, command dispatch, approval proposals, audit logging, and dual-layer safety controls.
 
-That POC is now the foundation for a larger capability. Three pressures shape what it becomes:
+The POC validated the WebSocket path from a local server to a Chrome MV3 extension. It is
+now the foundation for a larger capability: AI agents that drive the browser through MCP
+tool calls rather than raw WebSocket frames.
 
-1. **AI agents need a standard interface.** The Pi SDK and MCP-based agents speak Model Context Protocol, not raw WebSocket frames.
-2. **Connection lifecycle ≠ tool semantics.** Keeping N browsers paired, alive, and auditable is a different job from deciding which tool an agent may call and how approval is surfaced.
-3. **The code already has natural seams.** Server, extension, and shared message types are separate concerns that have drifted apart in rate of change.
-
-We need to decide the target shape before building the MCP layer, so the POC moves to names and boundaries that match the destination rather than requiring a second restructure.
+The recorded rationale for splitting is narrow — connection lifecycle is a different
+concern from the agent-facing tool interface, so the MCP layer should be its own service
+rather than bolted onto the connection server.
 
 ## Decision
 
@@ -57,6 +68,9 @@ Message type definitions and serialization shared by both sides of the protocol.
 Unchanged in role: executes commands in the user's browser tab, enforces client-side safety, detects challenges. It remains a pure executor with no knowledge of MCP or agents.
 
 ## Rationale
+
+> *(Supplementary)* The four points below elaborate on the recorded decision but were not
+> part of it. They are argued here as supporting reasoning, not as settled justification.
 
 ### Why split instead of one service?
 
@@ -132,9 +146,12 @@ The extension runs in the user's browser with the user's credentials and tabs. I
 
 ### Phase 3: Hardening (future)
 
-- Audit log persistence (PostgreSQL, per [ADR 002](002-database-choice.md))
+Not planned, listed only so known gaps are visible:
+
+- Audit log persistence (candidate: PostgreSQL, per [ADR 002](002-database-choice.md))
 - Multi-browser / multi-tab coordination
-- Auth model integration ([auth-model.md](../auth-model.md))
+- Identity and authorization work — see [auth-model.md](../auth-model.md) for what is and
+  is not decided; most of that area is still open
 
 ## Boundaries (Rules for Future Changes)
 

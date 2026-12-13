@@ -1,3 +1,10 @@
+---
+type: Reference
+title: "Authentication & Authorization Model"
+tags: [my-pi]
+status: stable
+---
+
 # Authentication & Authorization Model
 
 > **Status:** Partially implemented. Only the browser-extension pairing handshake exists
@@ -66,6 +73,6 @@ the outcome here or as an ADR. Do not backfill them from this file.
 
 ## Related Documentation
 
-- [Architecture Overview](architecture.md) - System design context
-- [Browser Control POC](browser-control.md) - Current implementation details
-- [ADR: Database Choice](decisions/002-database-choice.md) - Where session data would live
+- [Architecture Overview](/architecture.md) - System design context
+- [Browser Control POC](/browser-control.md) - Current implementation details
+- [ADR: Database Choice](/decisions/002-database-choice.md) - Where session data would live

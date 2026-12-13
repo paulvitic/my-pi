@@ -1,3 +1,10 @@
+---
+type: Reference
+title: "Architecture Overview"
+tags: [my-pi]
+status: stable
+---
+
 # Architecture Overview
 
 > **Status:** Describes the current POC plus forward-looking direction.
@@ -195,9 +202,9 @@ An AI agent platform composed of specialized services that work together to prov
 
 Deployment, containerization, and service-to-service messaging are **not decided**. The
 only recorded future-data decision is the Neo4j / PostgreSQL split in
-[ADR 002](decisions/002-database-choice.md); how processes are packaged and communicated
+[ADR 002](/decisions/002-database-choice.md); how processes are packaged and communicated
 with remains open. Identity work is likewise unscoped — see
-[auth-model.md](auth-model.md).
+[auth-model.md](/auth-model.md).
 
 The restructuring change explicitly lists "setting up CI/CD or deployment infrastructure"
 as a non-goal.
@@ -229,9 +236,9 @@ No containerization, orchestration, or queueing technology has been selected.
 
 ## Related Documentation
 
-- [Database Strategy](database-strategy.md) - Data persistence decisions
-- [Auth Model](auth-model.md) - Identity and authentication approach
-- [Browser Control POC](browser-control.md) - Detailed POC documentation
+- [Database Strategy](/database-strategy.md) - Data persistence decisions
+- [Auth Model](/auth-model.md) - Identity and authentication approach
+- [Browser Control POC](/browser-control.md) - Detailed POC documentation
 - [ADRs](decisions/) - Architecture decision records
 
 ---

@@ -160,14 +160,16 @@ See [Browser Control POC](docs/browser-control.md) for detailed safety model.
 
 ## Documentation
 
-Comprehensive documentation is available in [`docs/`](docs/):
+Documentation lives in [`docs/`](docs/index.md), an OKF v0.2 knowledge vault managed by
+the `okf-knowledge` skill:
 
-- **[Architecture Overview](docs/architecture.md)** - High-level system design and multi-service vision
-- **[Database Strategy](docs/database-strategy.md)** - Neo4j + PostgreSQL approach
-- **[Auth Model](docs/auth-model.md)** - User/agent identity and IdP integration
-- **[Browser Control POC](docs/browser-control.md)** - Current implementation details
-- **[Troubleshooting](docs/troubleshooting.md)** - Common issues and solutions
-- **[Architecture Decision Records](docs/decisions/)** - Formal decisions with context and rationale
+- **[Architecture Overview](docs/architecture.md)** - current system design and multi-service direction
+- **[Database Strategy](docs/database-strategy.md)** - Neo4j + PostgreSQL decision (recorded, not implemented)
+- **[Auth Model](docs/auth-model.md)** - what pairing does today; identity work still open
+- **[Browser Control POC](docs/browser-control.md)** - the implementation that works today
+- **[Troubleshooting](docs/troubleshooting.md)** - common issues and fixes
+- **[Architecture Decision Records](docs/decisions/)** - decisions with context and rationale
+- **[Vault index](docs/index.md)** / [update log](docs/log.md) - full listing and change history
 
 ## Roadmap
 

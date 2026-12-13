@@ -1,3 +1,10 @@
+---
+type: Reference
+title: "ADR 001: Monorepo Structure with pnpm Workspaces"
+tags: [my-pi]
+status: stable
+---
+
 # ADR 001: Monorepo Structure with pnpm Workspaces
 
 > **Provenance:** The decision, directory layout, and the pnpm-workspace choice are taken
@@ -288,6 +295,6 @@ Test scripts aggregate via root package.json:
 ---
 
 **Related Documents:**
-- [Architecture Overview](../architecture.md)
-- [Database Strategy](../database-strategy.md)
+- [Architecture Overview](/architecture.md)
+- [Database Strategy](/database-strategy.md)
 - [Project README](../../README.md)

@@ -1,3 +1,10 @@
+---
+type: Playbook
+title: "Troubleshooting Guide"
+tags: [my-pi]
+status: stable
+---
+
 # Troubleshooting Guide
 
 ## Connection Issues

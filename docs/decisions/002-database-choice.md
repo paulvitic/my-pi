@@ -1,3 +1,10 @@
+---
+type: Reference
+title: "ADR 002: Database Strategy — Neo4j + PostgreSQL"
+tags: [my-pi]
+status: stable
+---
+
 # ADR 002: Database Strategy — Neo4j + PostgreSQL
 
 ## Status
@@ -24,7 +31,7 @@ Adopt a **polyglot persistence** strategy:
 - **Neo4j** is the system of record for knowledge graph data (Knowledge MCP service).
 - **PostgreSQL** is the system of record for operational data (Session Management service, audit log retention).
 
-Neither database is provisioned by this change. See [Database Strategy](../database-strategy.md) for full detail.
+Neither database is provisioned by this change. See [Database Strategy](/database-strategy.md) for full detail.
 
 ## Rationale
 
@@ -112,9 +119,9 @@ Neither should introduce the other's database.
 
 ## References
 
-- [Database Strategy](../database-strategy.md) — full operational detail
-- [Auth Model](../auth-model.md) — session and identity data model
-- [ADR 001: Monorepo Structure](001-monorepo-structure.md) — where each service lives
+- [Database Strategy](/database-strategy.md) — full operational detail
+- [Auth Model](/auth-model.md) — session and identity data model
+- [ADR 001: Monorepo Structure](/decisions/001-monorepo-structure.md) — where each service lives
 
 ## Review History
 

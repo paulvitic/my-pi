@@ -24,10 +24,10 @@
 
 ## 5. MCP surface
 
-- [ ] 5.1 Implement `services/connection-manager/mcp-server.js`: stdio transport via official SDK, loopback WS client that pairs using the local pairing code, tool registration for all seven tools with JSON schemas — verify module starts under a mock harness and lists exactly the seven expected tools
-- [ ] 5.2 Implement tool-call translation: `status`/`navigate`/`read-page` map to direct commands; `propose-write-field`/`propose-select`/`propose-click`/`propose-submit` map to proposal messages with honest descriptions (target identity + full value; for clicks: accessible name + href) — verify against a mock paired extension client: each tool produces the correct wire message and returns the agent-visible outcome, including reject and timeout paths
-- [ ] 5.3 Add integration test driving a real MCP client session through the stdio server against a stub extension: status → navigate → read-page → propose-write-field (accept) → verify page-change request reached the stub with correlated IDs — verify the test passes and existing suite stays green
-- [ ] 5.4 Document Pi harness wiring (`command`/`args` entry for `~/.pi/agent/mcp.json`) in a short section of `docs/browser-control.md` or a new doc — verify the documented command line starts the server and a manual `status` call succeeds
+- [x] 5.1 Implement `services/connection-manager/mcp-server.js`: `createMcpServer(controlServer)` registering the tools via the official SDK, plus a stdio entry `mcp-stdio.js` that hosts the `ControlServer` in-process, redirects console output to stderr, and prints the pairing code to stderr; tool registration for all seven tools with JSON schemas — verify module starts under a mock harness and lists exactly the seven expected tools
+- [x] 5.2 Implement tool-call translation: `status`/`navigate`/`read-page` map to direct commands; `propose-write-field`/`propose-select`/`propose-click`/`propose-submit` map to proposal messages with honest descriptions (target identity + full value; for clicks: accessible name + href) — verify against a mock paired extension client: each tool produces the correct wire message and returns the agent-visible outcome, including reject and timeout paths
+- [x] 5.3 Add integration test driving a real MCP client session through the stdio server against a stub extension: status → navigate → read-page → propose-write-field (accept) → verify page-change request reached the stub with correlated IDs — verify the test passes and existing suite stays green
+- [x] 5.4 Document Pi harness wiring (`command`/`args` entry for `~/.pi/agent/mcp.json`) in a short section of `docs/browser-control.md` or a new doc — verify the documented command line starts the server and a manual `status` call succeeds
 
 ## 6. Integration verification
 

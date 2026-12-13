@@ -6,7 +6,7 @@ The browser control POC works end-to-end over WebSocket, but its only runtime co
 
 ## What Changes
 
-- **MCP server surface (stdio)** inside `services/connection-manager/`, per ADR 003: a stdio MCP process that connects to the running connection manager as an additional paired WebSocket client. The WS wire protocol (`packages/types/`) is unchanged; the MCP layer is pure translation. Pi harness integration via `~/.pi/agent/mcp.json` (`command`/`args`, same pattern as existing playwright/neo4j entries). HTTP transport is explicitly out of scope.
+- **MCP server surface (stdio)** inside `services/connection-manager/`, per ADR 003: a stdio MCP process that *is* the connection manager — it hosts the `ControlServer` (WebSocket for the extension) and the MCP tool surface in one process, driving `dispatchCommand`/`proposeCommand` exactly as the CLI driver does. The WS wire protocol (`packages/types/`) is unchanged; the MCP layer is pure translation. Pi harness integration via `~/.pi/agent/mcp.json` (`command`/`args`, same pattern as existing playwright/neo4j entries). HTTP transport is explicitly out of scope.
 - **New MCP tools:**
   - `status` — connection, pairing, and bridged-tab state
   - `navigate` — direct (read-ish); existing challenge-detection behavior unchanged

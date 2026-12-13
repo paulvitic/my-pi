@@ -1,5 +1,13 @@
 # Vault Update Log
 
+## 2026-12-13
+
+* **Update**: Added a "Running as an MCP Server" runbook section to
+  [browser-control](/browser-control.md) (Pi wiring, stderr pairing code, tool overview).
+  Other statements on that page still describe the POC (direct `write-field`, "no
+  auto-submit") and are left for the archive-time vault sync of
+  `add-browser-control-mcp-surface`.
+
 ## 2025-12-13
 
 * **Update**: [ADR 003](/decisions/003-browser-control-evolution.md) changed from "separate

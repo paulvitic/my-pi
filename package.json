@@ -15,6 +15,7 @@
     "test:watch": "node --test --watch tests/**/*.test.js",
     "start:server": "node services/connection-manager/index.js",
     "start:cli": "node services/connection-manager/cli.js",
+    "start:mcp": "node services/connection-manager/mcp-stdio.js",
     "dev": "pnpm -r run dev",
     "dev:server": "cd services/connection-manager && pnpm run dev",
     "kill:port": "lsof -ti:8765 | xargs kill -9 2>/dev/null || true",

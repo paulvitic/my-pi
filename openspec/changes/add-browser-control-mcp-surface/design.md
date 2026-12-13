@@ -26,11 +26,13 @@ Nothing beyond the seven tools listed below (status, navigate, read-page, propos
 
 ## Decisions
 
-### D1: MCP server lives inside connection-manager, connecting as an internal paired client
+### D1: MCP server lives inside connection-manager as an in-process driver of `ControlServer`
 
-The stdio MCP process runs inside `services/connection-manager/` (new module, e.g. `mcp-server.js`). It does **not** talk to the extension directly and does **not** duplicate dispatch logic: it opens a loopback WebSocket to the running server and pairs with it using a locally available token (the same code printed at startup, read from a local state file the MCP module can access without the log scrape). Every MCP tool call becomes exactly what the CLI driver sends today.
+The stdio MCP entry (`services/connection-manager/mcp-server.js` for the tool surface, `mcp-stdio.js` as the process entry) creates the `ControlServer` in the same process — the extension still connects to it over WebSocket as today — and registers MCP tools that call `ControlServer.dispatchCommand` / `proposeCommand` / `getStatus`. This is the same call path the CLI driver already uses, so there is still exactly one dispatch path: audit logging, challenge detection, mutation gating, and proposal handling come for free.
 
-*Why:* ADR 003 boundary 1. This also means audit logging, challenge detection, pairing, and proposal handling come for free — they already sit on the dispatch path the MCP calls traverse. Alternative considered: in-process direct function calls bypassing WS. Rejected because it would fork the dispatch path into two entry points (MCP vs. CLI), doubling the test surface and risking divergence; the WS hop costs microseconds locally and keeps one path.
+*Why:* ADR 003 boundary 1 ("one process holds both ends") and the actual code: the server has no controller role over WebSocket — the only controllers today are in-process (CLI, tests). *(Revised during apply: the original draft proposed a loopback WS client pairing with the server; that would have required inventing a controller role on the wire, changed `getPairedConnection()` semantics (it returns the first paired socket), and contradicted the frozen-protocol goal.)* Alternative considered: loopback WS client. Rejected for the reasons above.
+
+**stdout is the MCP protocol channel.** The server's `console.log` diagnostics would corrupt it, so the stdio entry redirects `console.log`/`info` to stderr before anything else starts.
 
 ### D2: Tool inventory maps onto existing protocol primitives
 
@@ -65,11 +67,11 @@ The popup gains rendering for entry/selection proposals (target + value/option p
 
 *Why:* Enforcement at the MCP surface alone would leave the WS channel open to unapproved mutations from any paired client (including the CLI). Enforcing at dispatch covers every client with one check. The two layers fail independently, consistent with ADR 003's dual-safety posture.
 
-### D5: Pairing for the stdio path reuses the startup code via local state
+### D5: Pairing for the stdio path is the existing startup code, printed to stderr
 
-The MCP module reads the current pairing code from the connection manager's in-process state (same process or a local file it already writes). No new pairing UX. The emailed-token lifecycle stays out of scope.
+The stdio entry starts `ControlServer` (fresh random code per startup, unchanged) and prints the pairing code to **stderr**, since stdout is reserved for MCP. Because the harness spawns this process and may not show its stderr, the code is also written to a private file (`$XDG_RUNTIME_DIR/my-pi/pairing-code`, else `~/.cache/my-pi/pairing-code`, mode 0600, removed on exit; `PAIRING_CODE_FILE` overrides). The user reads it and pastes it into the extension popup as today. The code is deliberately *not* returned by any MCP tool: tool output flows through the agent, which reads untrusted web pages, and the code is the only credential protecting the local WebSocket. The emailed-token lifecycle stays out of scope.
 
-*Why:* Smallest possible diff; the code is already displayed and already the trust anchor. The token-paste flow Paul uses today works unchanged — the MCP process just never needs the user to paste anything.
+*Why:* Smallest possible diff; the code is already the trust anchor and the paste flow works unchanged.
 
 ### D6: SDK choice — official `@modelcontextprotocol/sdk` over hand-rolled JSON-RPC
 
@@ -82,7 +84,7 @@ Use the official TypeScript/JS MCP SDK in `services/connection-manager/` for std
 - **[Risk] Large pages blow up agent context via `read-page`** → Mitigation: text cap with truncation marker; interactive-element list capped (e.g. first 300) with count disclosure so the agent knows to navigate/scope rather than choke.
 - **[Trade-off] Every mutation now costs a human click** — slower than direct writes, by design. The auto-approve policy layer (future) is the escape hatch once real usage shows which actions are trustworthy. Accepted cost for v1.
 - **[Risk] Proposal descriptions become the user's only safety signal for entry/selection** → Mitigation: descriptions must include target element identity and full proposed value; popup renders both. A description that cannot be made honest is a bug, not a UX gap.
-- **[Trade-off] Loopback WS hop for MCP calls** adds latency and one more connection to manage → negligible locally; keeps a single dispatch path (D1).
+- **[Risk] Pairing code visibility** — the Pi harness may not surface MCP server stderr → Mitigation: the code is also written to a 0600 file (D5); revisit with the emailed-token lifecycle.
 
 ## Migration Plan
 

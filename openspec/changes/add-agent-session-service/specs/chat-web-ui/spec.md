@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Single static chat page
-The service SHALL serve one self-contained chat page that needs no build step and no external network resources.
+The service SHALL serve one self-contained chat page that loads no external network resources.
 
 #### Scenario: Page loads
 - **WHEN** the user opens the service's address in a browser

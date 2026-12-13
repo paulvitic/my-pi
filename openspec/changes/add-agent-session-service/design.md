@@ -4,7 +4,8 @@
 
 See proposal.md for motivation. What the design builds on, observed rather than assumed:
 
-- **Repository conventions:** plain JavaScript ES modules, `node --test` with tests under `tests/`, pnpm workspaces (`services/*`). Earlier test failures came from fixed ports, so new tests must use operating-system-assigned ports.
+- **Repository conventions:** ES modules, `node --test` with tests under `tests/`, pnpm workspaces (`services/*`). All existing code is JavaScript; the project direction is that all code becomes TypeScript eventually, so this is the first TypeScript service and sets the baseline. Earlier test failures came from fixed ports, so new tests must use operating-system-assigned ports.
+- **TypeScript at runtime:** the local Node (22.22) strips types natively and runs `.ts` files directly (type stripping is on by default from Node 22.18). It supports only erasable syntax (no enums, namespaces or constructor parameter properties) and needs explicit `.ts` extensions in relative imports. It does not type-check; the TypeScript compiler does that as a separate step. Browsers do not run TypeScript, so page code needs compiling.
 - **Pi SDK** (`@earendil-works/pi-coding-agent`, version 1.10.0, Node 22.19 or newer; the local Node is 22.22):
   - `createAgentSession()` returns a session owning one conversation; `session.prompt()` resolves when the run finishes; `session.subscribe()` streams events (`message_update` with text deltas, `tool_execution_start/end`, `agent_end`, `agent_settled`, retries, compaction); `session.abort()` stops a run; a prompt sent while a run is active must choose to steer or follow, or is rejected.
   - `SessionManager.inMemory()` keeps history out of files.
@@ -16,24 +17,25 @@ See proposal.md for motivation. What the design builds on, observed rather than 
 ## Goals / Non-Goals
 
 **Goals:**
+- A TypeScript baseline other packages can adopt: strict compiler settings, a type-check script, and tests written in TypeScript, with no build step for the service itself.
 - A runnable service that lets a person chat with a local-model agent that can use the browser-control tools, with every moving part testable without a model.
 - Make the embedding facts concrete: isolation, tool restriction, MCP wiring, event shape.
 - Keep it small enough to understand in one sitting.
 
 **Non-Goals:**
-- Login, several users, queueing, provider keys, persistence, TLS or remote access, a frontend framework, mobile, an HTTP transport for the MCP server, markdown rendering, file attachments. See the parked `platform-foundations-decisions` change for the intended direction of these.
+- Migrating existing JavaScript to TypeScript, login, several users, queueing, provider keys, persistence, TLS or remote access, a frontend framework or bundler, mobile, an HTTP transport for the MCP server, markdown rendering, file attachments. See the parked `platform-foundations-decisions` change for the intended direction of these.
 
 ## Decisions
 
-### D1: Plain-JavaScript service with an injectable session factory
+### D1: TypeScript service with an injectable session factory
 
-Layout under `services/agent-session/`: `index.js` (entry and configuration), `session-host.js` (owns the conversation, run state and event normalisation), `server.js` (HTTP routes, guards, event stream, static files), `agent.js` (the only module that touches the Pi SDK), `public/` (page). `session-host.js` receives a session factory, so tests drive it with a fake session and never need a model or network; `agent.js` is the only place SDK details live, which limits the blast radius of SDK changes. The SDK version is pinned.
+Layout under `services/agent-session/src/`: `index.ts` (entry and configuration), `session-host.ts` (owns the conversation, run state and event normalisation), `server.ts` (HTTP routes, guards, event stream, static files), `agent.ts` (the only module that touches the Pi SDK), plus `web/` (page code, D8). The host depends on small interfaces (a session, a session factory, events) defined in a `types.ts`, so tests drive it with a fake session and never need a model or network; `agent.ts` is the only place SDK details live, which limits the blast radius of SDK changes. The SDK version is pinned.
 
-*Alternatives:* TypeScript with a build step (rejected: the repository has no build pipeline and the SDK works from plain modules); using the Pi CLI in RPC mode as a subprocess (rejected for now: in-process SDK gives typed events and easier tests; the CLI path remains an option if isolation needs grow).
+*Alternatives:* plain JavaScript (rejected: the project direction is TypeScript everywhere); using the Pi CLI in RPC mode as a subprocess (rejected for now: in-process SDK gives typed events and easier tests; the CLI path remains an option if isolation needs grow).
 
 ### D2: Isolated, restricted session
 
-`agent.js` builds a `DefaultResourceLoader` with `noExtensions`, `noSkills`, `noPromptTemplates`, `noContextFiles`, `noThemes` and a service-defined `systemPrompt`, adds only the MCP extension (D3), and creates the session with `noTools: "builtin"` and an in-memory session manager. Credentials and model definitions are the only things taken from the host's Pi directory (its location is configurable), so the agent uses the model already set up for Pi. The model can be overridden by configuration. Whether the host's settings also need to be neutralised (for example default tools) is confirmed when the session is first built; an in-memory settings manager with explicit overrides is the intended approach.
+`agent.ts` builds a `DefaultResourceLoader` with `noExtensions`, `noSkills`, `noPromptTemplates`, `noContextFiles`, `noThemes` and a service-defined `systemPrompt`, adds only the MCP extension (D3), and creates the session with `noTools: "builtin"` and an in-memory session manager. Credentials and model definitions are the only things taken from the host's Pi directory (its location is configurable), so the agent uses the model already set up for Pi. The model can be overridden by configuration. Whether the host's settings also need to be neutralised (for example default tools) is confirmed when the session is first built (task 1.3); an in-memory settings manager with explicit overrides is the intended approach.
 
 ### D3: Inline MCP configuration with a single server
 
@@ -70,7 +72,7 @@ The host is `idle` or `running`. A message while running is rejected (busy), res
 
 ### D8: Chat page
 
-A single `index.html` plus `chat.js` and `chat.css`, no external resources. State changes go through a pure `reduce(state, event)` function so behaviour is testable without a browser; rendering is thin. All text from the model or the service is inserted with `textContent`, never as HTML, because model output can echo untrusted page content. Tool names map to plain-language lines (for example reading the page, opening a page, filling in a field); propose tools show the waiting-for-approval message and the page offers no approve control — approval stays in the extension, which is the trust boundary.
+A single `index.html` plus a script and `chat.css`, no external resources. The page logic is TypeScript in two files: `chat-core.ts`, a pure `reduce(state, event)` with no DOM access (tests run it directly under Node), and `chat-ui.ts`, thin DOM glue. Browsers cannot run TypeScript, so these two are compiled by `tsc` alone (ES modules, no bundler) into an output directory that the server serves; the compile is a small `build` script and the service's only build step. All text from the model or the service is inserted with `textContent`, never as HTML, because model output can echo untrusted page content. Tool names map to plain-language lines (for example reading the page, opening a page, filling in a field); propose tools show the waiting-for-approval message and the page offers no approve control — approval stays in the extension, which is the trust boundary.
 
 ### D9: System prompt
 
@@ -82,14 +84,28 @@ Environment variables: `PORT` (default 8787; `0` lets the system choose), `AGENT
 
 ### D11: Testing strategy
 
-Fake session through the factory for host and HTTP tests; HTTP tests use an operating-system-assigned port and real `fetch`; page tests use jsdom with a stubbed event source; an integration test starts the real browser-control child against a stub extension to prove the tool set and pairing output; a live smoke script (opt-in by environment variable) runs one real prompt against the configured model, so the model-dependent path has a repeatable manual check.
+Tests are TypeScript, run by `node --test` through native type stripping, so no compile is needed for them. A fake session through the factory serves host and HTTP tests; HTTP tests use an operating-system-assigned port and real `fetch`; the pure page reducer is tested directly and the DOM glue with jsdom and a stubbed event source; an integration test starts the real browser-control child against a stub extension to prove the tool set and pairing output; a live smoke script (opt-in by environment variable) runs one real prompt against the configured model, so the model-dependent path has a repeatable manual check.
+
+### D12: TypeScript baseline
+
+- **Compiler:** a root `tsconfig.base.json` (strict, `noEmit` by default, `module` and `moduleResolution` set for Node's ES modules, `verbatimModuleSyntax`, `erasableSyntaxOnly`, `allowImportingTsExtensions`, `skipLibCheck` because the SDK's declaration files import `.ts` paths) that the service extends and later packages can adopt. `typescript` and `@types/node` are root dev dependencies.
+- **Running:** the service starts with `node src/index.ts`, relying on native type stripping, so development needs no build. This fixes a minimum Node version of 22.18 for the repository, which is recorded in the ADR and the service's `engines`.
+- **Checking:** a `typecheck` script runs the compiler with no emit over the service and its tests; it is part of the final verification, and wiring it into CI is a follow-up.
+- **Constraint accepted:** `erasableSyntaxOnly` forbids enums, namespaces and parameter properties, which is a small cost for running without a build. Use unions of string literals and `const` objects instead.
+- **Mixed repository:** existing JavaScript tests and modules are unchanged and keep running; the root test script is extended to discover TypeScript tests as well. TypeScript code does not import the existing JavaScript in this change.
+- **Migration order (not part of this change):** shared types package first (it is the wire contract), then the connection manager, the extension (which needs compiling for Chrome) and the tests.
+- **If later needed:** a compile-to-JavaScript build for deployment can be added without changing source, since the settings are compatible with it.
+
+*Alternatives:* a runner such as `tsx` (rejected: an extra dependency for something Node does natively); compile everything to a `dist` directory first (rejected for now: adds a build to every dev loop; kept as the later deployment option).
 
 ## Risks / Trade-offs
 
 - **[A local web service that can drive a browser agent]** → loopback binding, Host/Origin/content-type guards, no CORS headers (D6), tests for each.
 - **[Prompt injection from web pages]** → instruction in the system prompt; the real barrier is that every page change needs approval in the extension; the agent has no shell or file tools.
 - **[Leaking the developer's Pi setup into the session]** → every discovery path switched off, plus a test that the tool and extension set is exactly as intended.
-- **[SDK API drift]** → pin the version; confine SDK use to `agent.js`.
+- **[SDK API drift]** → pin the version; confine SDK use to `agent.ts`.
+- **[Type stripping does not check types, and rejects non-erasable syntax]** → a separate `typecheck` step, `erasableSyntaxOnly` so violations fail at check time and not at runtime, and the minimum Node version recorded.
+- **[Two languages in one repository for a while]** → the baseline is shared and the migration order is written down; no cross-imports between the two worlds in this change.
 - **[Local model quality and speed]** → small local models can be poor at tool use and slow on large page text; this change makes that visible but does not solve it. Page text is already capped by the browser-control server.
 - **[Port 8765 already in use by another browser-control server, such as a running Pi session]** → the child fails; the service reports it clearly.
 - **[Orphan child processes]** → the service stops the child on shutdown and on its own termination signals; tested.
@@ -97,5 +113,5 @@ Fake session through the factory for host and HTTP tests; HTTP tests use an oper
 
 ## Open Questions
 
-- Exact settings-manager configuration that neutralises the host's saved settings — confirmed when the session is first built (task 1.2); it does not change the task breakdown.
+- Exact settings-manager configuration that neutralises the host's saved settings — confirmed when the session is first built (task 1.3); it does not change the task breakdown.
 - Whether the SDK's default stdio transport passes the child's stderr through — confirmed in task 4.1, with the fallback already described in D3.

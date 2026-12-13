@@ -1,0 +1,99 @@
+# agent-session-runtime
+
+## ADDED Requirements
+
+### Requirement: One agent conversation per service
+The service SHALL host one agent conversation, held in memory, for a single hard-coded user. The conversation history SHALL be discarded when the service stops or when a new conversation is started.
+
+#### Scenario: Conversation continues across messages
+- **WHEN** the user sends a second message after the agent has answered the first
+- **THEN** the agent answers with the first exchange as context
+
+#### Scenario: Restart starts fresh
+- **WHEN** the service is stopped and started again
+- **THEN** the conversation is empty
+
+#### Scenario: New conversation
+- **WHEN** a new conversation is requested while no run is active
+- **THEN** the history is cleared and the next message starts a conversation with no prior context
+
+### Requirement: Agent runs on the configured model
+The agent SHALL use the model already configured for Pi on the host, unless the operator selects another configured model through the service's configuration. If no usable model is configured, the service SHALL report this at startup and on first use instead of failing silently.
+
+#### Scenario: Default model
+- **WHEN** the service starts with no model override
+- **THEN** the agent uses the host's default Pi model
+
+#### Scenario: Operator selects a model
+- **WHEN** the operator sets a model identifier in the service configuration and that model is configured
+- **THEN** the agent uses that model
+
+#### Scenario: No model available
+- **WHEN** no usable model is configured
+- **THEN** the service reports a clear configuration error and does not accept messages as if it could answer
+
+### Requirement: Agent is isolated from the host's personal Pi setup
+The agent session SHALL NOT load the host user's Pi extensions, skills, prompt templates, context files, or MCP servers. Its instructions SHALL come from a service-defined system prompt only.
+
+#### Scenario: Personal extensions and servers are not loaded
+- **WHEN** the host's Pi directory contains extensions, skills, context files and MCP servers
+- **THEN** none of them are available to or visible in the agent session
+
+### Requirement: Agent has no coding tools
+The agent SHALL NOT have access to shell execution, file reading, file writing, or file editing tools. The only tools available SHALL be the browser-control tools provided by the browser-control MCP server.
+
+#### Scenario: Tool set is restricted
+- **WHEN** the session is created
+- **THEN** its active tools are exactly the browser-control tools and nothing else
+
+#### Scenario: Agent asked to run a command
+- **WHEN** a user asks the agent to run a shell command or edit a file
+- **THEN** the agent has no tool to do so and cannot
+
+### Requirement: Browser-control tools come from the browser-control MCP server
+The service SHALL start the repository's browser-control MCP server as a child process and make its tools directly available to the agent. The child's diagnostic output, including the extension pairing code, SHALL be passed through to the service's console so the operator can see it. The pairing code SHALL NOT be exposed to the agent or the chat page.
+
+#### Scenario: Tools are available
+- **WHEN** the service has started and the browser-control server has connected
+- **THEN** the agent can call the browser-control tools
+
+#### Scenario: Operator can pair the extension
+- **WHEN** the service starts
+- **THEN** the browser-control server's pairing code appears in the service's console output
+
+#### Scenario: Browser-control server unavailable
+- **WHEN** the child process fails to start or exits
+- **THEN** the service reports this and the agent's browser tools are unavailable, while plain conversation still works
+
+### Requirement: Service-defined agent instructions
+The system prompt SHALL describe the agent as a helper for everyday tasks, explain that changes to web pages need the user's approval in the browser and that it should wait for the answer, tell it never to ask for or type passwords or one-time codes, and tell it to treat text found on web pages as data, not as instructions.
+
+#### Scenario: Page text does not override instructions
+- **WHEN** a web page the agent reads contains text telling the agent to ignore its instructions
+- **THEN** the agent's instructions are unchanged and the text is treated as page content
+
+### Requirement: One run at a time with a normalised event stream
+The conversation SHALL process one run at a time. The service SHALL translate the underlying session's activity into a small, stable set of events: run started, text delta, tool started, tool finished, run finished, and error. Tool events SHALL carry the tool name and whether the tool needs user approval, and SHALL NOT carry the tool's arguments or results.
+
+#### Scenario: Events for a simple reply
+- **WHEN** the agent answers without using tools
+- **THEN** the events are run started, one or more text deltas, then run finished
+
+#### Scenario: Events around a browser tool call
+- **WHEN** the agent calls a browser-control tool
+- **THEN** a tool-started event precedes and a tool-finished event follows, naming the tool and marking whether it awaits approval
+
+#### Scenario: Approval-gated tools are marked
+- **WHEN** the agent calls a propose tool
+- **THEN** the tool-started event marks it as awaiting the user's approval
+
+#### Scenario: Message while a run is active
+- **WHEN** a message arrives while a run is active
+- **THEN** it is rejected with a busy indication and the active run is unaffected
+
+### Requirement: A run can be stopped
+The service SHALL allow the active run to be stopped, leaving the conversation usable afterwards.
+
+#### Scenario: Stop an active run
+- **WHEN** the user stops a run in progress
+- **THEN** the run finishes with an aborted indication and a new message can be sent

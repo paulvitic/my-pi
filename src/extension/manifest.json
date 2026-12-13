@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "Browser Control POC",
+  "version": "0.1.0",
+  "description": "Proof of concept: receives WebSocket commands from local server",
+  "permissions": [
+    "tabs",
+    "activeTab",
+    "scripting",
+    "notifications"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Browser Control POC"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "my-pi",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "AI agent platform with browser control, session management, and knowledge services",
+  "workspaces": [
+    "services/*",
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "pnpm -r run build",
+    "test": "pnpm -r run test",
+    "dev": "pnpm -r run dev",
+    "clean": "pnpm -r run clean"
+  },
+  "devDependencies": {},
+  "packageManager": "pnpm@9.0.0"
+}

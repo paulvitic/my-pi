@@ -28,7 +28,7 @@ See proposal.md for motivation.
 **Decision**: Use pnpm workspaces with `services/`, `packages/`, `api/`, `apps/` directories.
 
 **Rationale**: 
-- vektor-agent already uses this pattern successfully
+- the pattern was already in use successfully in another (private) project
 - pnpm is fast, efficient with disk space
 - Clear separation: services = deployable units, packages = shared code, api = contracts, apps = frontends
 

@@ -31,4 +31,6 @@
 
 ## 6. Integration verification
 
-- [ ] 6.1 Full-suite run (`pnpm test` or repo equivalent) green, plus one manual end-to-end pass: start connection manager, pair extension, bridge a tab, exercise read-page and one approved mutation against a local fixture page — record observed outcomes in the change notes
+- [x] 6.1 Full-suite run (`pnpm test` or repo equivalent) green, plus one manual end-to-end pass: start connection manager, pair extension, bridge a tab, exercise read-page and one approved mutation against a local fixture page — record observed outcomes in the change notes
+
+  UAT (2026-12-13, Paul, real Chrome + Pi): paired via the code file, bridged a tab, logged into a tax submission app, navigated it with read-page/propose-click, and approved proposals worked end to end.

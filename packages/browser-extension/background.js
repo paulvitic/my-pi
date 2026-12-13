@@ -8,6 +8,14 @@ const SERVER_URL = 'ws://127.0.0.1:8765';
 const RECONNECT_DELAY_MS = 3000;
 const PROPOSAL_TIMEOUT_MS = 60000; // proposals expire after 60s without a decision
 
+// read-page caps (mirrors READ_PAGE_LIMITS in packages/types/messages.js; the
+// service worker is a classic script and cannot import the shared module).
+const READ_PAGE_LIMITS = { maxTextChars: 20000, maxElements: 300 };
+
+// Actions that mutate the page (mirrors MUTATION_ACTIONS in packages/types).
+// They run only after the user accepts a proposal; never as direct commands.
+const MUTATION_ACTIONS = ['write-field', 'select-option', 'set-checkbox', 'click', 'submit'];
+
 let ws = null;
 let reconnectTimer = null;
 let paired = false;
@@ -256,7 +264,11 @@ async function executeApprovedProposal() {
         result = await executeReadField(tab, proposal.params);
         break;
       case 'write-field':
-        result = await executeWriteField(tab, proposal.params);
+      case 'select-option':
+      case 'set-checkbox':
+      case 'click':
+      case 'submit':
+        result = await executeMutation(tab, proposal.name, proposal.params);
         break;
       default:
         sendResult(proposal.id, 'failure', { error: 'unknown-command' });
@@ -341,6 +353,14 @@ async function handleCommand(command) {
     return;
   }
 
+  // Safety check: page mutations never run as direct commands; they must
+  // arrive as proposals and be accepted by the user.
+  if (MUTATION_ACTIONS.includes(command.name)) {
+    console.warn('[Extension] Refusing direct mutation command:', command.name);
+    sendResult(command.id, 'failure', { error: 'approval-required' });
+    return;
+  }
+
   if (bridgedTabId === null) {
     sendResult(command.id, 'failure', { error: 'no-target-tab' });
     return;
@@ -369,8 +389,8 @@ async function handleCommand(command) {
       case 'read-field':
         result = await executeReadField(tab, command.params);
         break;
-      case 'write-field':
-        result = await executeWriteField(tab, command.params);
+      case 'read-page':
+        result = await executeReadPage(tab);
         break;
       default:
         sendResult(command.id, 'failure', { error: 'unknown-command' });
@@ -483,34 +503,298 @@ async function executeReadField(tab, params) {
 }
 
 /**
- * Execute write-field command.
+ * Page-side function for read-page. Injected via chrome.scripting, so it
+ * MUST be self-contained (no references to outer scope). Returns visible text
+ * plus a numbered list of interactive elements, and stores the element
+ * snapshot in the (isolated-world) window so later proposals can address
+ * elements by index. Password values are never returned.
  */
-async function executeWriteField(tab, params) {
-  if (!params.selector || params.value === undefined) {
-    return { outcome: 'failure', data: { error: 'missing-params' } };
+function pageReadPage(limits) {
+  const doc = document;
+  if (!doc.body) {
+    return { unreadable: true };
   }
+  const view = doc.defaultView;
 
-  const results = await chrome.scripting.executeScript({
-    target: { tabId: tab.id },
-    func: (selector, value) => {
-      const el = document.querySelector(selector);
-      if (!el) {
-        return { found: false };
+  const selfHidden = (el) => {
+    if (el.hidden || el.getAttribute('aria-hidden') === 'true') return true;
+    const cs = view.getComputedStyle(el);
+    return cs.display === 'none' || cs.visibility === 'hidden';
+  };
+  const isVisible = (el) => {
+    if (typeof el.checkVisibility === 'function') {
+      return el.checkVisibility({ visibilityProperty: true });
+    }
+    for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+      if (selfHidden(n)) return false;
+    }
+    return true;
+  };
+
+  // --- visible text ---
+  const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'HEAD', 'TEXTAREA', 'SELECT']);
+  const parts = [];
+  let total = 0;
+  let textTruncated = false;
+  const walk = (node) => {
+    if (textTruncated) return;
+    if (node.nodeType === 3) {
+      const t = node.nodeValue.replace(/\s+/g, ' ').trim();
+      if (t) {
+        parts.push(t);
+        total += t.length + 1;
+        if (total > limits.maxTextChars) textTruncated = true;
       }
-      el.value = value;
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-      return { found: true };
-    },
-    args: [params.selector, params.value]
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    if (SKIP.has(node.tagName) || selfHidden(node)) return;
+    for (const child of node.childNodes) walk(child);
+  };
+  walk(doc.body);
+  let text = parts.join('\n');
+  if (text.length > limits.maxTextChars) {
+    text = text.slice(0, limits.maxTextChars);
+    textTruncated = true;
+  }
+  if (textTruncated) text += '\n[...truncated]';
+
+  // --- interactive elements ---
+  const clip = (str, n) => {
+    const v = String(str == null ? '' : str).replace(/\s+/g, ' ').trim();
+    return v.length > n ? v.slice(0, n) + '…' : v;
+  };
+  const nameOf = (el) => {
+    const aria = el.getAttribute('aria-label');
+    if (aria) return clip(aria, 120);
+    const by = el.getAttribute('aria-labelledby');
+    if (by) {
+      const t = by.split(/\s+/).map((id) => {
+        const n = doc.getElementById(id);
+        return n ? n.textContent : '';
+      }).join(' ');
+      if (clip(t, 120)) return clip(t, 120);
+    }
+    if (el.labels && el.labels.length) {
+      const t = clip(el.labels[0].textContent, 120);
+      if (t) return t;
+    }
+    const ph = el.getAttribute('placeholder');
+    if (ph) return clip(ph, 120);
+    const title = el.getAttribute('title');
+    const tag = el.tagName.toLowerCase();
+    const type = (el.getAttribute('type') || '').toLowerCase();
+    if (tag === 'a' || tag === 'button' || el.getAttribute('role')) {
+      const t = clip(el.textContent, 120);
+      if (t) return t;
+    }
+    if (title) return clip(title, 120);
+    if (tag === 'input' && ['submit', 'button', 'reset'].includes(type)) return clip(el.value, 120);
+    return clip(el.getAttribute('name') || el.id || '', 120);
+  };
+
+  const SELECTOR = 'a[href], button, input, select, textarea, [contenteditable=""], [contenteditable="true"], [role="button"], [role="link"]';
+  const found = [];
+  for (const el of doc.querySelectorAll(SELECTOR)) {
+    if (el.tagName === 'INPUT' && (el.getAttribute('type') || '').toLowerCase() === 'hidden') continue;
+    if (!isVisible(el)) continue;
+    found.push(el);
+  }
+  const listed = found.slice(0, limits.maxElements);
+
+  const elements = listed.map((el, i) => {
+    const tag = el.tagName.toLowerCase();
+    const d = { index: i + 1, tag, name: nameOf(el) };
+    const type = (el.getAttribute('type') || '').toLowerCase();
+    if (type) d.type = type;
+    if (tag === 'a') {
+      d.href = el.href;
+    } else if (tag === 'select') {
+      const opts = Array.from(el.options);
+      d.value = el.selectedIndex >= 0 ? clip(opts[el.selectedIndex].text, 120) : '';
+      d.options = opts.slice(0, 50).map((o) => ({ value: o.value, label: clip(o.text, 80) }));
+    } else if (tag === 'input' || tag === 'textarea') {
+      if (type === 'password') {
+        d.redacted = true; // presence only; the secret never leaves the page
+      } else if (type === 'checkbox' || type === 'radio') {
+        d.checked = Boolean(el.checked);
+      } else if (el.value) {
+        d.value = clip(el.value, 200);
+      }
+    }
+    return d;
   });
 
-  const result = results[0].result;
-  if (!result.found) {
-    return { outcome: 'failure', data: { error: 'field-not-found' } };
+  // Snapshot for index-addressed proposals. Lives in the page's isolated
+  // world; a navigation destroys it, and the URL is checked on resolve.
+  window.__myPiSnapshot = { url: location.href, elements: listed };
+
+  return {
+    url: location.href,
+    title: doc.title,
+    text,
+    textTruncated,
+    elements,
+    elementCount: found.length,
+    elementsTruncated: found.length > listed.length
+  };
+}
+
+/**
+ * Execute read-page: visible text + numbered interactive elements of the
+ * bridged tab. Failure modes (restricted/non-HTML pages) return a structured
+ * 'page-not-readable' outcome rather than throwing.
+ */
+async function executeReadPage(tab) {
+  let results;
+  try {
+    results = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: pageReadPage,
+      args: [READ_PAGE_LIMITS]
+    });
+  } catch (err) {
+    return { outcome: 'failure', data: { error: 'page-not-readable', message: err.message } };
   }
 
-  return { outcome: 'success', data: { selector: params.selector } };
+  const page = results && results[0] && results[0].result;
+  if (!page || page.unreadable) {
+    return { outcome: 'failure', data: { error: 'page-not-readable', message: 'Page has no readable HTML document.' } };
+  }
+  return { outcome: 'success', data: page };
+}
+
+/**
+ * Page-side function for approved page mutations. Injected via
+ * chrome.scripting, so it MUST be self-contained. Targets are addressed by
+ * `params.index` (element number from the last read-page snapshot) or
+ * `params.selector` (CSS). A stale/missing snapshot fails loudly rather than
+ * re-resolving by guesswork.
+ *
+ * Only ever invoked for an accepted proposal (see executeApprovedProposal).
+ */
+function pageMutate(action, params) {
+  const view = window;
+  const fire = (el, names) => {
+    for (const n of names) el.dispatchEvent(new view.Event(n, { bubbles: true }));
+  };
+
+  // --- resolve the target element ---
+  let el = null;
+  const hasIndex = params.index !== undefined && params.index !== null;
+  if (hasIndex) {
+    const snap = window.__myPiSnapshot;
+    if (!snap) {
+      return { error: 'no-page-snapshot', message: 'No read-page snapshot exists for this page. Call read-page first.' };
+    }
+    const candidate = snap.elements[Number(params.index) - 1];
+    if (snap.url !== location.href || !candidate || !candidate.isConnected) {
+      return { error: 'stale-element-index', message: 'Element index is no longer valid. Call read-page again.' };
+    }
+    el = candidate;
+  } else if (params.selector) {
+    el = document.querySelector(params.selector);
+    if (!el) return { error: 'field-not-found' };
+  } else if (action !== 'submit') {
+    return { error: 'missing-target', message: 'Provide an element index or a selector.' };
+  }
+
+  switch (action) {
+    case 'write-field': {
+      if (params.value === undefined) return { error: 'missing-params' };
+      const tag = el.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') {
+        const proto = tag === 'TEXTAREA' ? view.HTMLTextAreaElement.prototype : view.HTMLInputElement.prototype;
+        const desc = Object.getOwnPropertyDescriptor(proto, 'value');
+        // Native setter so framework-controlled inputs (React etc.) see the change.
+        if (desc && desc.set) desc.set.call(el, String(params.value)); else el.value = String(params.value);
+        fire(el, ['input', 'change']);
+      } else if (el.isContentEditable || ['', 'true'].includes(el.getAttribute('contenteditable'))) {
+        el.textContent = String(params.value);
+        fire(el, ['input']);
+      } else {
+        return { error: 'not-writable' };
+      }
+      return { written: true };
+    }
+
+    case 'select-option': {
+      if (el.tagName !== 'SELECT') return { error: 'not-a-select' };
+      const want = String(params.value);
+      const opts = Array.from(el.options);
+      let i = opts.findIndex((o) => o.value === want);
+      if (i < 0) i = opts.findIndex((o) => o.text.trim() === want.trim());
+      if (i < 0) return { error: 'option-not-found' };
+      el.selectedIndex = i;
+      fire(el, ['input', 'change']);
+      return { selected: opts[i].value };
+    }
+
+    case 'set-checkbox': {
+      const type = (el.getAttribute('type') || '').toLowerCase();
+      if (el.tagName !== 'INPUT' || (type !== 'checkbox' && type !== 'radio')) return { error: 'not-a-checkbox' };
+      const want = params.checked !== false;
+      if (type === 'radio' && !want) return { error: 'cannot-uncheck-radio' };
+      if (el.checked !== want) el.click(); // click fires the events pages listen for
+      return { checked: el.checked };
+    }
+
+    case 'click': {
+      el.click();
+      return { clicked: true, href: el.href || null };
+    }
+
+    case 'submit': {
+      let form = null;
+      let control = null;
+      if (el) {
+        const type = (el.getAttribute('type') || '').toLowerCase();
+        if (el.tagName === 'FORM') form = el;
+        else if (el.tagName === 'BUTTON' || (el.tagName === 'INPUT' && (type === 'submit' || type === 'image'))) control = el;
+        else if (el.form) form = el.form;
+        else return { error: 'not-submittable' };
+      } else {
+        const forms = document.forms;
+        if (forms.length === 1) form = forms[0];
+        else return { error: 'ambiguous-form', message: forms.length + ' forms on page; specify a target.' };
+      }
+      if (control) {
+        control.click();
+      } else if (typeof form.requestSubmit === 'function') {
+        form.requestSubmit();
+      } else {
+        form.submit();
+      }
+      return { submitted: true };
+    }
+
+    default:
+      return { error: 'unknown-command' };
+  }
+}
+
+/**
+ * Execute an approved mutation (write-field, select-option, set-checkbox,
+ * click, submit) in the bridged tab. Returns the standard { outcome, data }.
+ */
+async function executeMutation(tab, name, params) {
+  let results;
+  try {
+    results = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: pageMutate,
+      args: [name, params || {}]
+    });
+  } catch (err) {
+    return { outcome: 'failure', data: { error: 'page-not-writable', message: err.message } };
+  }
+  const r = results && results[0] && results[0].result;
+  if (!r) return { outcome: 'failure', data: { error: 'execution-error' } };
+  if (r.error) {
+    const { error, ...rest } = r;
+    return { outcome: 'failure', data: { error, ...rest } };
+  }
+  return { outcome: 'success', data: r };
 }
 
 /**

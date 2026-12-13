@@ -7,9 +7,9 @@
 
 ## 2. Extension: read-page executor
 
-- [ ] 2.1 Implement the `read-page` command executor in `packages/browser-extension/background.js`: visible body text (trimmed, capped ~20k chars with truncation marker) plus numbered interactive-element list (tag/type, accessible name via aria-label → label[for] → placeholder fallback chain, checked/selected state) — verify with extension-side tests covering a fixture page with links, buttons, labeled inputs, selects, and a password field
-- [ ] 2.2 Implement password redaction and element-index snapshot storage (snapshot keyed to page URL, invalidated on navigation, loud failure for stale indexes; links listed with href for click proposals) — verify tests assert `[REDACTED]` for password values, presence-only listing, href capture on links, and stale-index error outcome after simulated navigation
-- [ ] 2.3 Handle read-page failure modes (no bridged tab, closed tab, non-HTML page) with structured outcomes — verify each returns the existing structured-result contract without throwing
+- [x] 2.1 Implement the `read-page` command executor in `packages/browser-extension/background.js`: visible body text (trimmed, capped ~20k chars with truncation marker) plus numbered interactive-element list (tag/type, accessible name via aria-label → label[for] → placeholder fallback chain, checked/selected state) — verify with extension-side tests covering a fixture page with links, buttons, labeled inputs, selects, and a password field
+- [x] 2.2 Implement password redaction and element-index snapshot storage (snapshot keyed to page URL, invalidated on navigation, loud failure for stale indexes; links listed with href for click proposals) — verify tests assert `[REDACTED]` for password values, presence-only listing, href capture on links, and stale-index error outcome after simulated navigation
+- [x] 2.3 Handle read-page failure modes (no bridged tab, closed tab, non-HTML page) with structured outcomes — verify each returns the existing structured-result contract without throwing
 
 ## 3. Server: mutation gating and new commands
 

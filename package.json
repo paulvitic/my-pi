@@ -21,6 +21,8 @@
     "restart:server": "npm run kill:port && npm run start:server",
     "clean": "pnpm -r run clean"
   },
-  "devDependencies": {},
+  "devDependencies": {
+    "jsdom": "^31.3.0"
+  },
   "packageManager": "pnpm@9.0.0"
 }

@@ -1,0 +1,39 @@
+/**
+ * Shared types for the agent session service.
+ *
+ * `AgentSessionLike` is the narrow, structural view of a Pi SDK session that the rest of
+ * the service depends on. Only `agent.ts` talks to the real SDK; everything else (and every
+ * test) works against these interfaces, so no model or network is needed.
+ */
+
+/** A listener receives raw SDK session events; the host narrows what it needs. */
+export type RawSessionEvent = { readonly type: string } & Readonly<Record<string, unknown>>;
+
+export interface AgentSessionLike {
+  /** Resolves when the run finishes (including automatic retries). */
+  prompt(text: string): Promise<void>;
+  /** Stops the active run and waits for the session to become idle. */
+  abort(): Promise<void>;
+  subscribe(listener: (event: RawSessionEvent) => void): () => void;
+  /** Conversation messages (user, assistant, tool results). */
+  readonly messages: readonly unknown[];
+  dispose(): void;
+}
+
+/** Creates a fresh session, i.e. a fresh conversation. */
+export type SessionFactory = () => Promise<AgentSessionLike>;
+
+/** The small, stable set of events the service exposes (design D4). */
+export type ServiceEvent =
+  | { readonly type: 'run-start' }
+  | { readonly type: 'text-delta'; readonly delta: string }
+  | { readonly type: 'tool-start'; readonly id: string; readonly name: string; readonly approval: boolean }
+  | { readonly type: 'tool-end'; readonly id: string; readonly name: string; readonly ok: boolean }
+  | { readonly type: 'run-end'; readonly aborted: boolean }
+  | { readonly type: 'error'; readonly message: string };
+
+/** One line of conversation history as shown to a person: text only. */
+export interface HistoryEntry {
+  readonly role: 'user' | 'assistant';
+  readonly text: string;
+}

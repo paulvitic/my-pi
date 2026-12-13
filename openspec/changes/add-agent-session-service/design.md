@@ -35,7 +35,7 @@ Layout under `services/agent-session/src/`: `index.ts` (entry and configuration)
 
 ### D2: Isolated, restricted session
 
-`agent.ts` builds a `DefaultResourceLoader` with `noExtensions`, `noSkills`, `noPromptTemplates`, `noContextFiles`, `noThemes` and a service-defined `systemPrompt`, adds only the MCP extension (D3), and creates the session with `noTools: "builtin"` and an in-memory session manager. Credentials and model definitions are the only things taken from the host's Pi directory (its location is configurable), so the agent uses the model already set up for Pi. The model can be overridden by configuration. Whether the host's settings also need to be neutralised (for example default tools) is confirmed when the session is first built (task 1.3); an in-memory settings manager with explicit overrides is the intended approach.
+`agent.ts` builds a `DefaultResourceLoader` with `noExtensions`, `noSkills`, `noPromptTemplates`, `noContextFiles`, `noThemes` and a service-defined `systemPrompt`, adds only the MCP extension (D3), and creates the session with `noTools: "builtin"` and an in-memory session manager. The service has its own state directory (credentials file, model cache, MCP log) and does **not** read the developer's Pi credentials: those hold keys for unrelated providers and the service must not be able to use them. From the host's Pi directory it reads only the model *definitions* (`models.json`) and the default model name (`settings.json`), read-only, so the agent uses the model already set up for Pi. (Found while building: a stored llama.cpp credential in the host's `auth.json` belongs to Pi's own built-in llama.cpp provider extension, which SDK sessions do not load, and it makes the plain `models.json` definition of the same provider report as unavailable; with the service's own empty credential store the definition works.) The model can be overridden by configuration. Whether the host's settings also need to be neutralised (for example default tools) is confirmed when the session is first built (task 1.3); an in-memory settings manager with explicit overrides is the intended approach.
 
 ### D3: Inline MCP configuration with a single server
 
@@ -80,7 +80,7 @@ A short service-defined prompt: a helper for everyday tasks; use the browser too
 
 ### D10: Configuration
 
-Environment variables: `PORT` (default 8787; `0` lets the system choose), `AGENT_SESSION_MODEL` (optional), `AGENT_SESSION_AGENT_DIR` (default: Pi's agent directory, used for credentials and model definitions only), and the existing `PORT` variable of the browser-control child is set separately for it so the two do not share a name.
+Environment variables: `PORT` (default 8787; `0` lets the system choose), `AGENT_SESSION_MODEL` (optional `provider/id`), `AGENT_SESSION_STATE_DIR` (service-owned credentials and caches; default under the user's XDG state directory), `AGENT_SESSION_PI_DIR` (host Pi directory read for model definitions and default model only; default Pi's agent directory), and the existing `PORT` variable of the browser-control child is set separately for it so the two do not share a name.
 
 ### D11: Testing strategy
 
@@ -113,5 +113,5 @@ Tests are TypeScript, run by `node --test` through native type stripping, so no 
 
 ## Open Questions
 
-- Exact settings-manager configuration that neutralises the host's saved settings — confirmed when the session is first built (task 1.3); it does not change the task breakdown.
+- ~~Exact settings-manager configuration that neutralises the host's saved settings~~ — resolved in task 1.3: the session uses in-memory settings; the host's `settings.json` is read directly and read-only only for the default model name, and the host's credentials are not used at all (see D2).
 - Whether the SDK's default stdio transport passes the child's stderr through — confirmed in task 4.1, with the fallback already described in D3.

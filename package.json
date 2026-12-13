@@ -17,6 +17,7 @@
     "start:cli": "node services/connection-manager/cli.js",
     "start:mcp": "node services/connection-manager/mcp-stdio.js",
     "start:agent": "pnpm --filter @my-pi/agent-session start",
+    "smoke:agent": "pnpm --filter @my-pi/agent-session smoke",
     "typecheck": "tsc -p tsconfig.json",
     "dev": "pnpm -r run dev",
     "dev:server": "cd services/connection-manager && pnpm run dev",

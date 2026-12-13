@@ -18,7 +18,7 @@ The service SHALL host one agent conversation, held in memory, for a single hard
 - **THEN** the history is cleared and the next message starts a conversation with no prior context
 
 ### Requirement: Agent runs on the configured model
-The agent SHALL use the model already configured for Pi on the host, unless the operator selects another configured model through the service's configuration. If no usable model is configured, the service SHALL report this at startup and on first use instead of failing silently.
+The agent SHALL use the model already configured for Pi on the host (the model definitions and default model), unless the operator selects another configured model through the service's configuration. The service SHALL keep its own credential and model-cache storage and SHALL NOT read the host user's stored provider credentials. If no usable model is configured, the service SHALL report this at startup and on first use instead of failing silently.
 
 #### Scenario: Default model
 - **WHEN** the service starts with no model override
@@ -27,6 +27,10 @@ The agent SHALL use the model already configured for Pi on the host, unless the 
 #### Scenario: Operator selects a model
 - **WHEN** the operator sets a model identifier in the service configuration and that model is configured
 - **THEN** the agent uses that model
+
+#### Scenario: Host credentials are not used
+- **WHEN** the host's Pi directory holds stored credentials for other providers
+- **THEN** the agent session cannot use them, and only models usable with the service's own credentials (such as a local server needing none) are available
 
 #### Scenario: No model available
 - **WHEN** no usable model is configured

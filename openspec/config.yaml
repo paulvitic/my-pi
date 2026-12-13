@@ -28,14 +28,16 @@ rules:
     - If the change affects architecture, note which ADRs may need updating
     - Keep proposals focused on what and why; implementation details go in design.md
 
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+# Per-operation guidance
+operations:
+  apply:
+    guidance:
+      - Never implement on main. The remote protects main; direct pushes are rejected.
+      - Before editing code, create a branch named openspec/<change-id> if not already on one.
+      - Commit incrementally per task group so review can follow the restructuring.
+      - Keep test summaries concise.
+  archive:
+    guidance:
+      - Confirm the change branch is merged to main before archiving.
+      - Archive on main only via a pull request, since main is protected.
+      - Summarize the archive outcome before finishing.

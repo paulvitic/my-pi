@@ -20,11 +20,38 @@ context: |
   with existing decisions. New architectural decisions should be captured as ADRs
   in docs/decisions/.
 
+# Documentation management (docs/)
+documentation:
+  skill: okf-knowledge   # .pi/skills/okf-knowledge/SKILL.md — local workspace skill
+  format: okf-0.2        # strict OKF v0.2; plain markdown + YAML frontmatter in git
+  root: docs/
+  usage: |
+    Use the okf-knowledge skill for all searching, creating, updating, and curating of
+    documents under docs/. It is a lightweight local skill that adheres strictly to the
+    OKF v0.2 spec and does not require a proprietary vault layout or sidecar index.
+
+    The skill accepts an explicit vault root argument (see SKILL.md "Vault Root
+    Resolution"): always pass the repo root so docs/ resolves correctly rather than
+    guessing at the personal vault.
+
+  boundary: |
+    DO NOT use the pi llm-wiki extension tools (wiki_bootstrap, wiki_capture_source,
+    wiki_ingest, wiki_ensure_page, wiki_retro, wiki_observe) on anything under docs/.
+    The two are deliberately separated:
+
+    - docs/  → project knowledge for THIS repo, versioned in git, managed by okf-knowledge.
+    - ~/.llm-wiki/ → cross-project personal vault, owned by the llm-wiki extension.
+
+    Do not create .llm-wiki/ in this repo, do not run /wiki-init here, and do not mirror
+    or copy docs/ content into the personal vault. Cross-project recall reads from
+    ~/.llm-wiki/ only; it must never write to docs/.
+
 # Per-artifact rules
 rules:
   proposal:
     - Reference relevant architecture docs from docs/ when making architectural decisions
     - Check docs/decisions/ for existing ADRs before proposing new patterns
+    - Use the okf-knowledge skill (not llm-wiki tools) to read or plan changes to docs/
     - If the change affects architecture, note which ADRs may need updating
     - Keep proposals focused on what and why; implementation details go in design.md
 
@@ -36,6 +63,8 @@ operations:
       - Before editing code, create a branch named openspec/<change-id> if not already on one.
       - Commit incrementally per task group so review can follow the restructuring.
       - Keep test summaries concise.
+      - Manage everything under docs/ with the okf-knowledge skill; never use llm-wiki
+        tools on docs/ (see documentation.boundary).
   archive:
     guidance:
       - Confirm the change branch is merged to main before archiving.

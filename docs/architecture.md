@@ -10,11 +10,14 @@ status: stable
 > **Status:** Describes the current POC plus forward-looking direction.
 >
 > Only the Connection Manager and Browser Extension exist today. Session Management,
-> Knowledge MCP, and Browser Control MCP are named in
-> [proposal.md](../openspec/changes/project-restructure-and-documentation/proposal.md) as
-> future concerns but have no design, spec, or implementation. Nothing in the "Future"
+> Knowledge MCP and Session Management are named in
+> [proposal.md](../openspec/changes/project-restructure-and-documentation/proposal.md)
+> as future concerns but have no design, spec, or implementation. Nothing in the "Future"
 > sections is committed work — treat them as placeholders that a later OpenSpec change
 > must decide, not as a roadmap.
+>
+> There is no separate browser-control service: [ADR 003](/decisions/003-browser-control-evolution.md)
+> decided the MCP surface goes **inside** the existing connection manager.
 
 ## Vision
 
@@ -30,17 +33,17 @@ An AI agent platform composed of specialized services that work together to prov
                               │
                 ┌─────────────┼─────────────┐
                 │             │             │
-        ┌───────▼──────┐ ┌───▼────┐ ┌─────▼──────┐
-        │   Session    │ │Knowledge│ │  Browser   │
-        │  Management  │ │   MCP   │ │  Control   │
-        │   Service    │ │ Service │ │    MCP     │
-        └──────────────┘ └────────┘ └─────┬──────┘
-                                           │
-                                    ┌──────▼──────┐
-                                    │ Connection  │
-                                    │   Manager   │
-                                    │   Service   │
-                                    └──────┬──────┘
+        ┌───────▼──────┐ ┌───▼────┐
+        │   Session    │ │Knowledge│
+        │  Management  │ │   MCP   │
+        │   Service    │ │ Service │
+        └──────────────┘ └────────┘
+
+                                    ┌─────────────────────┐
+                                    │  Connection Manager  │
+                                    │  (MCP surface added  │
+                                    │   inside, per ADR 003)│
+                                    └──────┬──────────────┘
                                            │
                                     ┌──────▼──────┐
                                     │   Browser   │
@@ -112,19 +115,24 @@ An AI agent platform composed of specialized services that work together to prov
 
 **Technology:** Node.js + Neo4j, MCP protocol
 
-### 5. Browser Control MCP Service (Future)
+### 5. MCP Agent Surface (Future — inside Connection Manager)
 
-**Purpose:** Wrap Connection Manager with MCP interface for AI agent integration.
+**Purpose:** Let AI agents drive the browser through MCP tool calls.
 
-**Responsibilities:**
-- Expose browser control tools via MCP
-- Translate MCP tool calls to Connection Manager commands
+This is **not a separate service**. Per [ADR 003](/decisions/003-browser-control-evolution.md),
+the MCP surface will be added to `services/connection-manager/` itself rather than built as
+a proxying wrapper. One process will hold the outbound WebSocket connection to the
+extension and the inbound MCP surface for agents.
+
+**Responsibilities (added to the existing service):**
+- Expose browser control capabilities as MCP tools
 - Handle approval workflows for sensitive actions
-- Provide rich context to AI agents about browser state
+- Provide context to agents about browser state
 
-**Status:** 📋 Planned (future change)
+**Status:** 📋 Not started. No MCP layer is built yet; this change did not add one.
 
-**Technology:** Node.js, MCP protocol
+Earlier documentation described a fifth service, `services/browser-control-mcp/`. That
+plan was superseded — see the reversal note in ADR 003.
 
 ## Shared Packages
 
@@ -150,23 +158,26 @@ An AI agent platform composed of specialized services that work together to prov
 
 ### Command Execution Flow
 
-1. **AI Agent** decides on action (e.g., "navigate to example.com")
-2. **Browser Control MCP** receives tool call from agent
-3. **MCP Service** sends command to **Connection Manager** via WebSocket
-4. **Connection Manager** dispatches command to paired **Browser Extension**
-5. **Extension** executes command in active tab
-6. **Extension** returns result to **Connection Manager**
-7. **Connection Manager** forwards result to **MCP Service**
-8. **MCP Service** returns result to **AI Agent**
+Per [ADR 003](/decisions/003-browser-control-evolution.md), the MCP surface lives inside the
+Connection Manager, so there is no proxy hop. Steps 1–2 and 7 are not built yet; steps 3–6
+are today's shipped path over raw WebSocket frames.
+
+1. **AI Agent** decides on action (e.g., "navigate to example.com") — *future*
+2. **Agent-facing MCP surface** inside Connection Manager receives the tool call — *future*
+3. Command dispatched over the service's WebSocket connection to the paired extension
+4. **Extension** executes command in active tab
+5. **Extension** returns result over the same connection
+6. **Connection Manager** resolves the correlated pending command
+7. Result returned to the **AI Agent** as an MCP tool response — *future*
 
 ### Approval Flow (for sensitive actions)
 
-1. **AI Agent** requests sensitive action (e.g., form submission)
-2. **Browser Control MCP** creates proposal with description
-3. **Proposal** sent to **Connection Manager** → **Extension** → User
-4. **User** reviews and approves/rejects in extension popup
-5. **Decision** flows back through chain
-6. If approved: command executes; if rejected: error returned
+1. Agent (or current CLI/test caller) requests a sensitive action (e.g., form submission)
+2. **Connection Manager** creates a proposal with a description
+3. Proposal travels to the **Extension**, which surfaces it to the **User**
+4. **User** approves or rejects in the extension popup
+5. Decision flows back along the same path
+6. If approved the command executes; if rejected an error is returned
 
 ## Safety Architecture
 

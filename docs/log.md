@@ -2,6 +2,15 @@
 
 ## 2025-12-13
 
+* **Update**: [ADR 003](/decisions/003-browser-control-evolution.md) changed from "separate
+  MCP proxy service" to **convert the connection manager into an MCP service**. This
+  supersedes `design.md:62`; the earlier wording was a direction that was never weighed
+  against the convert option. The audit finding that its rationale was agent-added analysis
+  prompted the review.
+* **Update**: Removed the phantom fifth service from [architecture](/architecture.md) —
+  diagram, core-services section, and both data flows no longer show a separate
+  browser-control service or an extra hop.
+
 * **Curation**: Removed invented claims from [architecture](/architecture.md),
   [auth-model](/auth-model.md), [database-strategy](/database-strategy.md), and
   ADR 001/003 after a provenance audit against OpenSpec artifacts and shipped code.

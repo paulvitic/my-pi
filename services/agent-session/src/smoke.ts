@@ -6,6 +6,7 @@
  *   AGENT_SESSION_LIVE=1 AGENT_SESSION_MODEL=provider/id pnpm smoke:agent
  *   AGENT_SESSION_LIVE=1 SMOKE_PROMPT="..." pnpm smoke:agent
  *   AGENT_SESSION_LIVE=1 SMOKE_BROWSER=1 pnpm smoke:agent       # include the browser-control tools
+ *                                                               # (BROWSER_CONTROL_PORT=<n> if 8765 is taken)
  *
  * Not part of `pnpm test`: it needs a reachable model and can take minutes.
  */
@@ -14,6 +15,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AgentConfigError, createSessionFactory } from './agent.ts';
+import { browserControlServer, loadConfig } from './index.ts';
 import { SessionHost } from './session-host.ts';
 import { SYSTEM_PROMPT } from './system-prompt.ts';
 
@@ -36,17 +38,8 @@ try {
     ...(process.env['AGENT_SESSION_PI_DIR'] ? { piDir: process.env['AGENT_SESSION_PI_DIR'] } : {}),
     systemPrompt: SYSTEM_PROMPT,
     ...(model ? { model } : {}),
-    ...(process.env['SMOKE_BROWSER']
-      ? {
-          mcpServers: [
-            {
-              name: 'browser-control',
-              command: process.execPath,
-              args: [join(import.meta.dirname, '..', '..', 'connection-manager', 'mcp-stdio.js')],
-            },
-          ],
-        }
-      : {}),
+    ...(process.env['SMOKE_BROWSER'] ? { mcpServers: [browserControlServer({ ...loadConfig(process.env), stateDir })] } : {}),
+    onToolsUnavailable: (m) => console.error(`smoke: warning: ${m}`),
   });
   console.log(`smoke: model resolved in ${Date.now() - started} ms`);
 

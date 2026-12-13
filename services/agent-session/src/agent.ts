@@ -17,8 +17,11 @@ import { join } from 'node:path';
 import type { AgentSessionLike, SessionFactory } from './types.ts';
 
 export const MCP_SERVER_NAME = 'browser-control';
-/** Allowlist pattern: exactly the browser-control tools and nothing else. */
-export const BROWSER_TOOLS_PATTERN = `mcp__${MCP_SERVER_NAME}__*`;
+/**
+ * Pi names MCP tools `mcp__<server>__<tool>` with hyphens turned into underscores
+ * (for example `mcp__browser_control__read_page`). The allowlist uses that form.
+ */
+export const BROWSER_TOOLS_PATTERN = `mcp__${MCP_SERVER_NAME.replaceAll('-', '_')}__*`;
 
 /** Thrown for problems the operator can fix by configuration (no usable model, bad model name). */
 export class AgentConfigError extends Error {
@@ -47,7 +50,14 @@ export interface AgentOptions {
   readonly systemPrompt: string;
   /** MCP servers offered to the agent (design D3). */
   readonly mcpServers?: readonly McpServerDefinition[];
+  /** How long to wait for the MCP tools to appear before reporting them unavailable. Default 10 s. */
+  readonly toolsTimeoutMs?: number;
+  /** Called when the configured MCP tools did not become available (console reporting). */
+  readonly onToolsUnavailable?: (message: string) => void;
 }
+
+export const TOOLS_UNAVAILABLE_WARNING =
+  'The browser tools could not be started, so I can only chat right now and cannot use your browser. Ask whoever runs this service to check it.';
 
 // --- the slice of the SDK this module uses (structural, so it can be stubbed) ---
 
@@ -67,7 +77,19 @@ export interface AgentSdk {
   SessionManager: { inMemory(cwd?: string): unknown };
   DefaultResourceLoader: new (options: Options) => { reload(): Promise<void> };
   createMcpExtension(options?: Options): unknown;
-  createAgentSession(options: Options): Promise<{ session: AgentSessionLike }>;
+  createAgentSession(options: Options): Promise<{ session: AgentSessionLike & SdkSessionExtras }>;
+}
+
+/** Methods of a real SDK session that the factory needs beyond `AgentSessionLike`. */
+export interface SdkSessionExtras {
+  /** Emits session_start, which makes the MCP extension connect its servers in the background. */
+  bindExtensions(bindings: Options): Promise<void>;
+  getActiveToolNames(): string[];
+  /**
+   * `dispose()` alone does not stop MCP servers: the extensions are told to shut down through
+   * the runner (what Pi's own session replacement does), which closes their connections.
+   */
+  readonly extensionRunner: { emit(event: Options): Promise<unknown> };
 }
 
 export async function loadSdk(): Promise<AgentSdk> {
@@ -138,6 +160,17 @@ async function resolveModel(
   return first;
 }
 
+/** True once at least one browser-control tool is active, false if none appears in time. */
+async function waitForTools(session: SdkSessionExtras, timeoutMs: number): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const prefix = BROWSER_TOOLS_PATTERN.slice(0, -1);
+    if (session.getActiveToolNames().some((n) => n.startsWith(prefix))) return true;
+    if (Date.now() >= deadline) return false;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
+
 /**
  * Resolves the model once (failing fast with an `AgentConfigError`) and returns a factory
  * that creates a fresh isolated session per conversation.
@@ -198,6 +231,39 @@ export async function createSessionFactory(options: AgentOptions, sdk?: AgentSdk
       // Explicit allowlist: only the browser-control tools. Built-in shell/file tools are not on it.
       tools: [BROWSER_TOOLS_PATTERN],
     });
-    return session;
+    // SDK sessions do not start extensions on their own; this connects the MCP servers.
+    await session.bindExtensions({});
+
+    let warning: string | undefined;
+    if (servers.length > 0) {
+      const ok = await waitForTools(session, options.toolsTimeoutMs ?? 10_000);
+      if (!ok) {
+        warning = TOOLS_UNAVAILABLE_WARNING;
+        options.onToolsUnavailable?.(
+          'Browser tools did not become available (the browser-control server may have failed to start, for example because its port is in use). Plain conversation still works.',
+        );
+      }
+    }
+
+    // Expose only the narrow surface the service depends on.
+    const adapter: AgentSessionLike = {
+      prompt: (text) => session.prompt(text),
+      abort: () => session.abort(),
+      subscribe: (listener) => session.subscribe(listener),
+      get messages() {
+        return session.messages;
+      },
+      dispose: async () => {
+        try {
+          await session.abort();
+          await session.extensionRunner.emit({ type: 'session_shutdown', reason: 'quit' });
+        } catch {
+          // Shutting down: carry on and release what we can.
+        }
+        session.dispose();
+      },
+      ...(warning ? { warning } : {}),
+    };
+    return adapter;
   };
 }

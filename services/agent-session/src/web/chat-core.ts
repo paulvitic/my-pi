@@ -47,7 +47,8 @@ export interface ChatState {
 
 export const initialState = (): ChatState => ({ messages: [], running: false, tools: [], assistantOpen: false, error: null });
 
-const TOOL_PREFIX = 'mcp__browser-control__';
+/** Pi spells MCP tools `mcp__browser_control__read_page`; accept either spelling. */
+const TOOL_PREFIXES = ['mcp__browser-control__', 'mcp__browser_control__'];
 
 const STATUS_LABELS: Readonly<Record<string, string>> = {
   status: 'Checking the browser connection…',
@@ -61,7 +62,8 @@ const STATUS_LABELS: Readonly<Record<string, string>> = {
 
 /** Plain-language line for a tool; arguments and results are never shown. */
 export function toolLabel(name: string): string {
-  const base = name.startsWith(TOOL_PREFIX) ? name.slice(TOOL_PREFIX.length) : name;
+  const prefix = TOOL_PREFIXES.find((p) => name.startsWith(p));
+  const base = (prefix ? name.slice(prefix.length) : name).replaceAll('_', '-');
   return STATUS_LABELS[base] ?? 'Working…';
 }
 

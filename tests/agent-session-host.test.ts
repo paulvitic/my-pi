@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SessionHost, friendlyError, isApprovalTool } from '../services/agent-session/src/session-host.ts';
+import { SessionHost, canonicalToolName, friendlyError, isApprovalTool } from '../services/agent-session/src/session-host.ts';
 import type { AgentSessionLike, RawSessionEvent, ServiceEvent } from '../services/agent-session/src/types.ts';
 
 /** A scriptable fake of a Pi session. */
@@ -109,10 +109,38 @@ test('tool events never carry arguments or results', async () => {
   }
 });
 
-test('isApprovalTool recognises only browser-control propose tools', () => {
+test('isApprovalTool recognises only browser-control propose tools, in either spelling', () => {
   assert.equal(isApprovalTool('mcp__browser-control__propose-click'), true);
+  assert.equal(isApprovalTool('mcp__browser_control__propose_click'), true, 'the spelling Pi really uses');
+  assert.equal(isApprovalTool('mcp__browser_control__propose_write_field'), true);
   assert.equal(isApprovalTool('mcp__browser-control__read-page'), false);
+  assert.equal(isApprovalTool('mcp__browser_control__read_page'), false);
   assert.equal(isApprovalTool('mcp__other__propose-click'), false);
+  assert.equal(isApprovalTool('propose-click'), false);
+});
+
+test('canonicalToolName normalises the underscore spelling and leaves other names alone', () => {
+  assert.equal(canonicalToolName('mcp__browser_control__read_page'), 'mcp__browser-control__read-page');
+  assert.equal(canonicalToolName('mcp__browser-control__read-page'), 'mcp__browser-control__read-page');
+  assert.equal(canonicalToolName('bash'), 'bash');
+  assert.equal(canonicalToolName('mcp__only'), 'mcp__only');
+});
+
+test('a degraded session (browser tools did not start) tells the user once, then still answers', async () => {
+  const session = new FakeSession();
+  session.script = async (_t, s) => s.delta('plain answer');
+  Object.defineProperty(session, 'warning', { value: 'The browser tools could not be started.' });
+  const host = new SessionHost(async () => session);
+  const events: ServiceEvent[] = [];
+  host.subscribe((e) => events.push(e));
+  host.send('hi');
+  await host.whenIdle();
+  assert.deepEqual(types(events), ['run-start', 'error', 'text-delta', 'run-end']);
+  assert.equal((events[1] as { message: string }).message, 'The browser tools could not be started.');
+  events.length = 0;
+  host.send('again');
+  await host.whenIdle();
+  assert.ok(!types(events).includes('error'), 'warned once per conversation');
 });
 
 test('a message while a run is active is rejected as busy and does not disturb the run', async () => {
@@ -184,6 +212,34 @@ test('reset clears the conversation only when idle; it rejects while running', a
   await host.whenIdle();
   assert.equal(sessions.length, 2);
   assert.deepEqual(sessions[1]!.messages, [{ role: 'user', content: 'new topic' }]);
+});
+
+test('a new session is not created until the previous one has finished shutting down', async () => {
+  const order: string[] = [];
+  let releaseShutdown: () => void = () => {};
+  let n = 0;
+  const host = new SessionHost(async () => {
+    n++;
+    order.push(`create-${n}`);
+    const s = new FakeSession();
+    s.script = async (_t, ss) => ss.delta('x');
+    if (n === 1) {
+      s.dispose = (): Promise<void> => new Promise<void>((resolve) => {
+        order.push('dispose-1-started');
+        releaseShutdown = () => { order.push('dispose-1-finished'); resolve(); };
+      });
+    }
+    return s;
+  });
+  host.send('a');
+  await host.whenIdle();
+  assert.equal(host.reset(), 'ok');
+  host.send('b');
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual(order, ['create-1', 'dispose-1-started'], 'second session waits for the first to finish shutting down');
+  releaseShutdown();
+  await host.whenIdle();
+  assert.deepEqual(order, ['create-1', 'dispose-1-started', 'dispose-1-finished', 'create-2']);
 });
 
 test('history is user and assistant text only, in order', async () => {

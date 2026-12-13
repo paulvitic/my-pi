@@ -26,6 +26,7 @@ const okFactory = async (): Promise<SessionFactory> => async () => quietSession;
 test('config: defaults', () => {
   const c = loadConfig({}, '/home/someone');
   assert.equal(c.port, DEFAULT_PORT);
+  assert.equal(c.browserControlPort, 8765);
   assert.equal(c.stateDir, '/home/someone/.local/state/my-pi/agent-session');
   assert.equal(c.model, undefined);
   assert.equal(c.piDir, undefined);
@@ -35,7 +36,8 @@ test('config: environment overrides', () => {
   const c = loadConfig({
     PORT: '0', AGENT_SESSION_MODEL: 'p/m', AGENT_SESSION_STATE_DIR: '/s', AGENT_SESSION_PI_DIR: '/pi',
   });
-  assert.deepEqual(c, { port: 0, stateDir: '/s', model: 'p/m', piDir: '/pi' });
+  assert.deepEqual(c, { port: 0, browserControlPort: 8765, stateDir: '/s', model: 'p/m', piDir: '/pi' });
+  assert.equal(loadConfig({ BROWSER_CONTROL_PORT: '9100' }).browserControlPort, 9100);
   assert.equal(loadConfig({ XDG_STATE_HOME: '/xdg' }, '/h').stateDir, '/xdg/my-pi/agent-session');
 });
 
@@ -43,12 +45,14 @@ test('config: an invalid port is a clear configuration error', () => {
   for (const bad of ['abc', '-1', '70000', '1.5']) {
     assert.throws(() => loadConfig({ PORT: bad }), (e: unknown) => e instanceof ConfigError && /PORT/.test((e as Error).message), bad);
   }
+  assert.throws(() => loadConfig({ BROWSER_CONTROL_PORT: '0' }), /BROWSER_CONTROL_PORT/);
+  assert.throws(() => loadConfig({ BROWSER_CONTROL_PORT: 'x' }), /BROWSER_CONTROL_PORT/);
 });
 
 test('start: serves on an assigned port, creates a private state directory, and closes cleanly', async () => {
   const stateDir = join(tmp(), 'state');
   const lines: string[] = [];
-  const svc = await startService({ port: 0, stateDir }, { createFactory: okFactory, staticDir: staticDir(), log: (l) => lines.push(l) });
+  const svc = await startService({ port: 0, browserControlPort: 8765, stateDir }, { createFactory: okFactory, staticDir: staticDir(), mcpServers: [], log: (l) => lines.push(l) });
   assert.ok(svc.port > 0);
   assert.ok(existsSync(stateDir));
   assert.equal(statSync(stateDir).mode & 0o777, 0o700);
@@ -62,7 +66,7 @@ test('start: serves on an assigned port, creates a private state directory, and 
 test('start: the agent is created with the service system prompt, state directory and model override', async () => {
   let seen: Record<string, unknown> = {};
   const svc = await startService(
-    { port: 0, stateDir: join(tmp(), 's'), model: 'p/m', piDir: '/pi' },
+    { port: 0, browserControlPort: 8765, stateDir: join(tmp(), 's'), model: 'p/m', piDir: '/pi' },
     { createFactory: async (o) => { seen = { ...o }; return async () => quietSession; }, staticDir: staticDir() },
   );
   await svc.close();
@@ -81,7 +85,7 @@ test('start: with no usable model it fails before binding any port, with a clear
   await new Promise<void>((r) => probe.close(() => r()));
 
   await assert.rejects(
-    () => startService({ port, stateDir: join(tmp(), 's') }, {
+    () => startService({ port, browserControlPort: 8765, stateDir: join(tmp(), 's') }, {
       createFactory: async () => { throw new AgentConfigError('No usable model is configured for Pi.'); },
       staticDir: staticDir(),
     }),
@@ -98,7 +102,7 @@ test('start: a port already in use is reported and cleans up', async () => {
   const port = (taken.address() as { port: number }).port;
   try {
     await assert.rejects(
-      () => startService({ port, stateDir: join(tmp(), 's') }, { createFactory: okFactory, staticDir: staticDir() }),
+      () => startService({ port, browserControlPort: 8765, stateDir: join(tmp(), 's') }, { createFactory: okFactory, staticDir: staticDir() }),
       (e: unknown) => /already in use/.test(formatStartupError(e)),
     );
   } finally {

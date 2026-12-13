@@ -17,7 +17,10 @@ export interface AgentSessionLike {
   subscribe(listener: (event: RawSessionEvent) => void): () => void;
   /** Conversation messages (user, assistant, tool results). */
   readonly messages: readonly unknown[];
-  dispose(): void;
+  /** Releases the session, including any helper processes it started; resolves when they are gone. */
+  dispose(): void | Promise<void>;
+  /** Set when the session works but is degraded (for example the browser tools did not start). */
+  readonly warning?: string;
 }
 
 /** Creates a fresh session, i.e. a fresh conversation. */

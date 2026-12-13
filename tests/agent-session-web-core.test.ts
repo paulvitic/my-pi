@@ -64,6 +64,13 @@ test('approval tools show the approval message, and it clears when the tool fini
   assert.equal(awaitingApproval(s), false);
 });
 
+test('tool labels work for the spelling Pi really uses (underscores) and the hyphenated one', () => {
+  assert.equal(toolLabel('mcp__browser_control__read_page'), 'Reading the page…');
+  assert.equal(toolLabel('mcp__browser_control__navigate'), 'Opening a page…');
+  assert.match(toolLabel('mcp__browser_control__propose_write_field'), /^Preparing to fill in/);
+  assert.equal(toolLabel('mcp__browser-control__read-page'), 'Reading the page…');
+});
+
 test('tool labels are plain language, with a safe fallback', () => {
   assert.equal(toolLabel('mcp__browser-control__navigate'), 'Opening a page…');
   assert.equal(toolLabel('mcp__browser-control__status'), 'Checking the browser connection…');

@@ -20,7 +20,19 @@ interface Calls {
   inMemorySettings: Record<string, unknown>[];
 }
 
-const fakeSession: AgentSessionLike = {
+let bound = 0;
+let activeTools: string[] = ['mcp__browser_control__read_page'];
+const shutdownEvents: Record<string, unknown>[] = [];
+const fakeSession: AgentSessionLike & {
+  bindExtensions(b: Record<string, unknown>): Promise<void>;
+  getActiveToolNames(): string[];
+  extensionRunner: { emit(e: Record<string, unknown>): Promise<unknown> };
+} = {
+  extensionRunner: { emit: async (e) => { shutdownEvents.push(e); } },
+  getActiveToolNames: () => activeTools,
+  bindExtensions: async () => {
+    bound++;
+  },
   prompt: async () => {},
   abort: async () => {},
   subscribe: () => () => {},
@@ -108,7 +120,7 @@ test('tools are an explicit allowlist of the browser-control tools; built-ins ar
   await make();
   const s = calls.sessionOptions[0]!;
   assert.deepEqual(s['tools'], [BROWSER_TOOLS_PATTERN]);
-  assert.equal(BROWSER_TOOLS_PATTERN, 'mcp__browser-control__*');
+  assert.equal(BROWSER_TOOLS_PATTERN, 'mcp__browser_control__*', 'the spelling Pi uses for the tool names');
   assert.ok(!(s['tools'] as string[]).some((t) => /bash|read|edit|write|grep|find|ls/.test(t.replace('browser-control', ''))));
   assert.ok(s['sessionManager'], 'in-memory session manager');
 });
@@ -163,6 +175,53 @@ test('the host Pi directory defaults to the SDK agent directory', async () => {
   const { piDir: _omit, ...noPi } = base;
   await createSessionFactory(noPi, sdk);
   assert.equal(calls.runtimeCreate[0]!['modelsPath'], '/host/.pi/agent/models.json');
+});
+
+test('browser tools missing after the wait: the session carries a warning and the operator is told; plain chat still possible', async () => {
+  const { sdk } = stubSdk();
+  const server = { name: 'browser-control', command: 'node', args: ['x.js'] };
+  activeTools = [];
+  const told: string[] = [];
+  try {
+    const session = await (await createSessionFactory({ ...base, mcpServers: [server], toolsTimeoutMs: 120, onToolsUnavailable: (m) => told.push(m) }, sdk))();
+    assert.match(session.warning ?? '', /browser tools could not be started/);
+    assert.equal(told.length, 1);
+    assert.match(told[0]!, /Plain conversation still works/);
+    assert.equal(typeof session.prompt, 'function');
+  } finally {
+    activeTools = ['mcp__browser_control__read_page'];
+  }
+});
+
+test('browser tools present: no warning; no servers configured: no waiting', async () => {
+  const { sdk } = stubSdk();
+  const server = { name: 'browser-control', command: 'node', args: ['x.js'] };
+  const ok = await (await createSessionFactory({ ...base, mcpServers: [server], toolsTimeoutMs: 120 }, sdk))();
+  assert.equal(ok.warning, undefined);
+  activeTools = [];
+  try {
+    const t0 = Date.now();
+    const none = await (await createSessionFactory({ ...base, toolsTimeoutMs: 5000 }, sdk))();
+    assert.equal(none.warning, undefined);
+    assert.ok(Date.now() - t0 < 1000, 'no wait when no MCP server is configured');
+  } finally {
+    activeTools = ['mcp__browser_control__read_page'];
+  }
+});
+
+test('disposing a session tells the extensions to shut down (that is what stops the MCP child) before releasing it', async () => {
+  const { sdk } = stubSdk();
+  const session = await (await createSessionFactory(base, sdk))();
+  const before = shutdownEvents.length;
+  await session.dispose();
+  assert.deepEqual(shutdownEvents.slice(before), [{ type: 'session_shutdown', reason: 'quit' }]);
+});
+
+test('extensions are bound so the MCP servers connect (SDK sessions do not do this themselves)', async () => {
+  const before = bound;
+  const { sdk } = stubSdk();
+  await (await createSessionFactory(base, sdk))();
+  assert.equal(bound, before + 1);
 });
 
 test('each call to the factory builds a fresh session', async () => {

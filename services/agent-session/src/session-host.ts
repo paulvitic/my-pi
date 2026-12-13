@@ -13,10 +13,20 @@ export type StopResult = 'stopped' | 'idle';
 export type ResetResult = 'ok' | 'busy';
 export type HostListener = (event: ServiceEvent) => void;
 
+/**
+ * Pi names MCP tools `mcp__<server>__<tool>` and turns hyphens into underscores, so the same tool
+ * can appear as `mcp__browser_control__propose_click`. Compare in one canonical spelling.
+ */
+export function canonicalToolName(name: string): string {
+  const [prefix, server, ...tool] = name.split('__');
+  if (prefix !== 'mcp' || server === undefined || tool.length === 0) return name;
+  return `mcp__${server.replaceAll('_', '-')}__${tool.join('__').replaceAll('_', '-')}`;
+}
+
 /** Tool names that wait for the user's decision in the browser extension. */
 const APPROVAL_TOOL = /^mcp__browser-control__propose-/;
 
-export const isApprovalTool = (name: string): boolean => APPROVAL_TOOL.test(name);
+export const isApprovalTool = (name: string): boolean => APPROVAL_TOOL.test(canonicalToolName(name));
 
 const asRecord = (v: unknown): Record<string, unknown> | undefined =>
   typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : undefined;
@@ -54,6 +64,8 @@ export class SessionHost {
   private runState: HostState = 'idle';
   private aborting = false;
   private reportedError = false;
+  /** Disposal of earlier sessions still in progress; a new session waits for it (helper processes hold ports). */
+  private disposing: Promise<unknown> = Promise.resolve();
 
   constructor(factory: SessionFactory) {
     this.factory = factory;
@@ -116,9 +128,12 @@ export class SessionHost {
 
   private async ensureSession(): Promise<AgentSessionLike> {
     if (this.session) return this.session;
+    await this.disposing;
     const session = await this.factory();
     this.session = session;
     this.unsubscribe = session.subscribe((event) => this.onRaw(event));
+    // A degraded session (e.g. no browser tools) still works; say so once per conversation.
+    if (session.warning) this.emit({ type: 'error', message: session.warning });
     return session;
   }
 
@@ -181,12 +196,16 @@ export class SessionHost {
   private dropSession(): void {
     this.unsubscribe?.();
     this.unsubscribe = undefined;
-    try {
-      this.session?.dispose();
-    } catch {
-      // Nothing useful to do.
-    }
+    const session = this.session;
     this.session = undefined;
+    if (!session) return;
+    let released: Promise<unknown>;
+    try {
+      released = Promise.resolve(session.dispose()).catch(() => undefined);
+    } catch {
+      released = Promise.resolve();
+    }
+    this.disposing = Promise.all([this.disposing, released]);
   }
 
   /** User and assistant text only: no tool arguments, results or reasoning. */
@@ -208,6 +227,7 @@ export class SessionHost {
     await this.stop();
     await this.whenIdle();
     this.dropSession();
+    await this.disposing;
     this.listeners.clear();
   }
 }

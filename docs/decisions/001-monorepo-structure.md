@@ -1,5 +1,10 @@
 # ADR 001: Monorepo Structure with pnpm Workspaces
 
+> **Provenance:** The decision, directory layout, and the pnpm-workspace choice are taken
+> from [design.md §1](../../openspec/changes/project-restructure-and-documentation/design.md).
+> Analysis below that section marked *(supplementary)* was added during documentation and
+> was not part of the recorded decision.
+
 ## Status
 
 ✅ Accepted
@@ -66,11 +71,16 @@ packages:
 
 ### Why pnpm Workspaces?
 
-1. **Performance:** pnpm is faster than npm/yarn for monorepos due to content-addressable storage
-2. **Disk efficiency:** Shared dependencies stored once, hardlinked across packages
-3. **Strict dependency resolution:** Prevents phantom dependencies (packages can only use declared deps)
-4. **Workspace protocol:** Native support for internal package references (`workspace:*`)
-5. **Familiar pattern:** Similar to vektor-agent and other successful projects
+Recorded in design.md:
+
+- vektor-agent already uses this pattern successfully
+- pnpm is fast and efficient with disk space
+- Clear separation: services = deployable units, packages = shared code,
+  api = contracts, apps = frontends
+
+*(Supplementary — not in design.md):* content-addressable storage, hardlink deduplication,
+phantom-dependency prevention, and the `workspace:*` protocol are general properties of
+pnpm workspaces rather than project-specific rationale.
 
 ### Why This Directory Structure?
 
@@ -116,7 +126,10 @@ packages:
 - Overkill for current scale (< 10 packages)
 - Learning curve for new contributors
 
-**Decision:** Revisit when project exceeds 15-20 packages or needs advanced caching
+**Decision:** Revisit at larger scale or when advanced caching is needed.
+
+*(Supplementary)* The "15-20 packages" figure is an invented threshold with no basis in
+any artifact; treat it as a rough heuristic, not a committed trigger.
 
 #### 2. Single Package with Folders
 **Pros:**
@@ -212,13 +225,15 @@ The `workspace:*` protocol ensures we always use the local version during develo
 
 ### Build Order
 
-Dependencies determine build order:
+Intended dependency direction:
 1. `packages/types` (no internal dependencies)
-2. `packages/browser-extension` (depends on types)
-3. `services/connection-manager` (depends on types)
-4. Future services follow same pattern
+2. `services/connection-manager` (depends on types)
 
-pnpm handles this automatically based on dependency graph.
+`packages/browser-extension` currently declares **no** dependency on `@my-pi/types` — it
+is standalone. Add that link only if the extension genuinely consumes shared types;
+otherwise leave it out rather than documenting an aspiration.
+
+pnpm handles ordering automatically from the declared dependency graph.
 
 ### Testing Strategy
 
@@ -268,7 +283,7 @@ Test scripts aggregate via root package.json:
 ## Review History
 
 - **2026-12-13:** Initial decision made during project restructure
-- **Review scheduled:** Q2 2027 (evaluate if tools like Nx become necessary)
+- **Review scheduled:** when package count or caching needs make Nx/Turborepo worthwhile
 
 ---
 

@@ -1,5 +1,14 @@
 # Architecture Overview
 
+> **Status:** Describes the current POC plus forward-looking direction.
+>
+> Only the Connection Manager and Browser Extension exist today. Session Management,
+> Knowledge MCP, and Browser Control MCP are named in
+> [proposal.md](../openspec/changes/project-restructure-and-documentation/proposal.md) as
+> future concerns but have no design, spec, or implementation. Nothing in the "Future"
+> sections is committed work — treat them as placeholders that a later OpenSpec change
+> must decide, not as a roadmap.
+
 ## Vision
 
 An AI agent platform composed of specialized services that work together to provide browser automation, session management, and knowledge retrieval capabilities. The architecture follows a microservices pattern with clear separation of concerns.
@@ -182,12 +191,16 @@ An AI agent platform composed of specialized services that work together to prov
 - **Single machine:** No distributed deployment
 - **In-memory state:** No external databases required
 
-### Future (Production)
+### Future (Undecided)
 
-- **Containerized services:** Each service in its own container
-- **External databases:** Postgres for sessions, Neo4j for knowledge
-- **Message queue:** For async communication between services
-- **Identity provider:** Integration with external IdP (Auth0, Okta, etc.)
+Deployment, containerization, and service-to-service messaging are **not decided**. The
+only recorded future-data decision is the Neo4j / PostgreSQL split in
+[ADR 002](decisions/002-database-choice.md); how processes are packaged and communicated
+with remains open. Identity work is likewise unscoped — see
+[auth-model.md](auth-model.md).
+
+The restructuring change explicitly lists "setting up CI/CD or deployment infrastructure"
+as a non-goal.
 
 ## Technology Stack
 
@@ -198,11 +211,12 @@ An AI agent platform composed of specialized services that work together to prov
 - **Testing:** Node.js built-in test runner
 - **Browser extension:** Chrome Manifest V3
 
-### Planned
-- **Databases:** PostgreSQL (sessions), Neo4j (knowledge graph)
-- **Protocols:** MCP (Model Context Protocol) for AI integration
-- **Containerization:** Docker for service deployment
-- **Orchestration:** Kubernetes or Docker Compose for local dev
+### Planned (direction only)
+- **Databases:** PostgreSQL (operational data), Neo4j (knowledge graph) — per ADR 002,
+  recorded as a decision but not implemented
+- **Protocols:** MCP (Model Context Protocol) for AI agent integration
+
+No containerization, orchestration, or queueing technology has been selected.
 
 ## Design Principles
 

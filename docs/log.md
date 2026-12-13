@@ -2,6 +2,9 @@
 
 ## 2026-12-13
 
+* **Creation**: Added [Agent Session Service](/agent-session-service.md), a runbook for the local
+  chat service built on the Pi SDK (how to run it, configuration, safety properties, known
+  pairing-code limitation).
 * **Creation**: Added [ADR 004](/decisions/004-typescript-as-project-language.md), recording
   TypeScript as the project language (native type stripping, separate type check, incremental
   migration of existing JavaScript).

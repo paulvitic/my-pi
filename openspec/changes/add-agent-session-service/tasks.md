@@ -32,7 +32,7 @@ Conventions: TypeScript with strict settings, run directly by Node's type stripp
 
 ## 5. Documentation and end-to-end check
 
-- [ ] 5.1 Add a runbook page for the service to `docs/` with the `okf-knowledge` skill (how to start it, pairing, configuration variables, the safety properties and what is intentionally missing), link it from `docs/index.md` and add a `docs/log.md` entry. Verify every link in `docs/` resolves and the page names no private paths or machine details.
+- [x] 5.1 Add a runbook page for the service to `docs/` with the `okf-knowledge` skill (how to start it, pairing, configuration variables, the safety properties and what is intentionally missing), link it from `docs/index.md` and add a `docs/log.md` entry. Verify every link in `docs/` resolves and the page names no private paths or machine details.
 - [ ] 5.2 Final check: full suite green (`pnpm test`) and `pnpm typecheck` clean, then a manual end-to-end pass in the real browser: start the service, pair the extension with the printed code, open the chat page, ask the agent to read a page and to fill one field, approve it in the extension popup, and stop a run mid-way. Verify the observed behaviour for each step is recorded in the change notes.
 
 ## Workflow follow-up

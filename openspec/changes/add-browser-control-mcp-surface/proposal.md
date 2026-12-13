@@ -36,7 +36,7 @@ The browser control POC works end-to-end over WebSocket, but its only runtime co
 
 - **Code:** new MCP server module under `services/connection-manager/`; new `read-page` executor and proposal handling for entry/selection/submit in `packages/browser-extension/background.js`; new message shapes in `packages/types/` (landed atomically with both sides per ADR 003 boundary 3); popup UI extended to render entry/selection proposals.
 - **Dependencies:** an MCP SDK package added to `services/connection-manager/`.
-- **Tests:** existing 87 tests keep passing (ADR 003 boundary 4); new tests per tool and for the MCP adapter against a mock paired client.
+- **Tests:** existing tests keep passing (ADR 003 boundary 4) except where the spec deliberately changes behaviour (direct mutations refused; an accepted `write-field` now reports `{ written: true }`); new tests per tool and for the MCP adapter against a mock paired client.
 - **Documentation:** `docs/browser-control.md` and `docs/architecture.md` will describe a stale safety model ("no auto-submit", direct write-field) after this lands — flagged for the archive-time vault sync gate, not edited by this change.
 - **ADRs:** no ADR needs updating — ADR 003's decision and boundaries are followed as-is. The approval-first refinement is recorded in the delta specs; if it later proves structural, an ADR can capture the auto-approve policy direction then.
 - **Out of scope:** HTTP/streamable-HTTP transport, emailed pairing-token activation lifecycle, auto-approve policies, session management, knowledge MCP.

@@ -18,7 +18,7 @@
     "start:mcp": "node services/connection-manager/mcp-stdio.js",
     "start:agent": "pnpm --filter @my-pi/agent-session start",
     "smoke:agent": "pnpm --filter @my-pi/agent-session smoke",
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p services/agent-session/tsconfig.web-check.json",
     "dev": "pnpm -r run dev",
     "dev:server": "cd services/connection-manager && pnpm run dev",
     "kill:port": "lsof -ti:8765 | xargs kill -9 2>/dev/null || true",
@@ -26,6 +26,7 @@
     "clean": "pnpm -r run clean"
   },
   "devDependencies": {
+    "@types/jsdom": "^30.0.0",
     "@types/node": "^22.20.8",
     "jsdom": "^31.3.0",
     "typescript": "^7.0.2"

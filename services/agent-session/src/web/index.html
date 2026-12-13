@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Assistant</title>
+  <link rel="stylesheet" href="/chat.css">
+</head>
+<body>
+  <main class="chat">
+    <header class="chat-header">
+      <h1>Assistant</h1>
+      <button id="new-chat" type="button" class="secondary">New chat</button>
+    </header>
+
+    <div id="messages" class="messages" role="log" aria-live="polite" aria-label="Conversation"></div>
+
+    <div id="approval" class="notice approval" role="status" hidden></div>
+    <div id="status" class="notice status" role="status" hidden></div>
+    <div id="error" class="notice error" role="alert" hidden></div>
+
+    <form id="composer" class="composer">
+      <label for="input" class="visually-hidden">Your message</label>
+      <textarea id="input" rows="2" placeholder="Type a message…" autocomplete="off"></textarea>
+      <div class="actions">
+        <button id="send" type="submit">Send</button>
+        <button id="stop" type="button" class="secondary" hidden>Stop</button>
+      </div>
+    </form>
+  </main>
+  <script type="module" src="/chat-ui.js"></script>
+</body>
+</html>

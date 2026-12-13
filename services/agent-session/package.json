@@ -8,8 +8,9 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "start": "node src/index.ts",
-    "typecheck": "tsc -p ../../tsconfig.json",
+    "build": "tsc -p tsconfig.web.json && node src/build-static.ts",
+    "start": "pnpm run build && node src/index.ts",
+    "typecheck": "tsc -p ../../tsconfig.json && tsc -p tsconfig.web-check.json",
     "smoke": "node src/smoke.ts"
   },
   "dependencies": {

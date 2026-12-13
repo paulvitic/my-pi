@@ -8,7 +8,7 @@
  * 4. Results are captured and audit log is verified
  */
 
-import { ControlServer } from '../src/server/index.js';
+import { ControlServer } from '../services/connection-manager/index.js';
 import WebSocket from 'ws';
 
 const SERVER_PORT = 8765;

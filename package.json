@@ -11,8 +11,14 @@
   ],
   "scripts": {
     "build": "pnpm -r run build",
-    "test": "pnpm -r run test",
+    "test": "node --test tests/**/*.test.js",
+    "test:watch": "node --test --watch tests/**/*.test.js",
+    "start:server": "node services/connection-manager/index.js",
+    "start:cli": "node services/connection-manager/cli.js",
     "dev": "pnpm -r run dev",
+    "dev:server": "cd services/connection-manager && pnpm run dev",
+    "kill:port": "lsof -ti:8765 | xargs kill -9 2>/dev/null || true",
+    "restart:server": "npm run kill:port && npm run start:server",
     "clean": "pnpm -r run clean"
   },
   "devDependencies": {},

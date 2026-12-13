@@ -9,7 +9,7 @@
  * 5. Server can no longer dispatch commands
  */
 
-import { ControlServer } from '../src/server/index.js';
+import { ControlServer } from '../services/connection-manager/index.js';
 import WebSocket from 'ws';
 import assert from 'node:assert';
 import { test } from 'node:test';

@@ -17,7 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const CLI_PATH = path.join(__dirname, '..', 'src', 'server', 'cli.js');
+const CLI_PATH = path.join(__dirname, '..', 'services', 'connection-manager', 'cli.js');
 const TEST_PORT = 8799;
 
 /** Spawn the CLI server on a test port and capture its pairing code + output. */

@@ -47,7 +47,7 @@ test('isSubmitLikeCommand checks params', async (t) => {
 });
 
 test('server refuses submit commands', async (t) => {
-  const { ControlServer } = await import('../src/server/index.js');
+  const { ControlServer } = await import('../services/connection-manager/index.js');
   const server = new ControlServer({ port: 8776, pairingToken: 'test' });
   
   try {

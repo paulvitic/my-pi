@@ -1,0 +1,6 @@
+{
+  "name": "@my-pi/browser-extension",
+  "version": "0.1.0",
+  "description": "Chrome extension for browser control via WebSocket",
+  "private": true
+}

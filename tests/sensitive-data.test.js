@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import WebSocket from 'ws';
-import { ControlServer } from '../src/server/index.js';
+import { ControlServer } from '../services/connection-manager/index.js';
 
 const TEST_TOKEN = 'test-token-abc';
 
@@ -40,7 +40,7 @@ test('sensitive data cleared on disconnect', async (t) => {
 });
 
 test('no sensitive data in audit log', async (t) => {
-  const { AuditLog } = await import('../src/server/audit-log.js');
+  const { AuditLog } = await import('../services/connection-manager/audit-log.js');
   const log = new AuditLog();
   
   // Simulate logging a command with sensitive params

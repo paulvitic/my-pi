@@ -9,7 +9,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import WebSocket from 'ws';
-import { ControlServer } from '../src/server/index.js';
+import { ControlServer } from '../services/connection-manager/index.js';
 
 const TEST_TOKEN = 'test-token-abc';
 

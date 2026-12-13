@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { AuditLog } from '../src/server/audit-log.js';
+import { AuditLog } from '../services/connection-manager/audit-log.js';
 
 test('audit log appends entries', async (t) => {
   const log = new AuditLog();

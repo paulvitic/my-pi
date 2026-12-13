@@ -10,7 +10,7 @@ import {
   deserializeResult,
   createSelectTab,
   createTabSelected
-} from '../src/shared/messages.js';
+} from '../packages/types/messages.js';
 
 test('command round-trips through serialization', () => {
   const original = createCommand('cmd-123', 'navigate', { url: 'https://example.com' });

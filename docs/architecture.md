@@ -1,0 +1,225 @@
+# Architecture Overview
+
+## Vision
+
+An AI agent platform composed of specialized services that work together to provide browser automation, session management, and knowledge retrieval capabilities. The architecture follows a microservices pattern with clear separation of concerns.
+
+## High-Level System Design
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                     AI Agent (Pi SDK)                       │
+│                  Orchestrates user interactions             │
+└─────────────────────────────────────────────────────────────┘
+                              │
+                ┌─────────────┼─────────────┐
+                │             │             │
+        ┌───────▼──────┐ ┌───▼────┐ ┌─────▼──────┐
+        │   Session    │ │Knowledge│ │  Browser   │
+        │  Management  │ │   MCP   │ │  Control   │
+        │   Service    │ │ Service │ │    MCP     │
+        └──────────────┘ └────────┘ └─────┬──────┘
+                                           │
+                                    ┌──────▼──────┐
+                                    │ Connection  │
+                                    │   Manager   │
+                                    │   Service   │
+                                    └──────┬──────┘
+                                           │
+                                    ┌──────▼──────┐
+                                    │   Browser   │
+                                    │  Extension  │
+                                    └─────────────┘
+```
+
+## Core Services
+
+### 1. Connection Manager Service (`services/connection-manager/`)
+
+**Purpose:** Manage WebSocket connections between AI agents and browser extensions.
+
+**Responsibilities:**
+- Accept WebSocket connections from browser extensions
+- Handle pairing handshake with shared-token authentication
+- Dispatch commands to connected extensions
+- Maintain audit log of all actions
+- Enforce safety controls (refuse dangerous commands)
+- Track connection state and handle reconnections
+
+**Current Status:** ✅ Implemented (POC complete)
+
+**Technology:** Node.js + ws library, in-memory state
+
+### 2. Browser Extension (`packages/browser-extension/`)
+
+**Purpose:** Execute browser commands in the user's logged-in browser session.
+
+**Responsibilities:**
+- Connect to Connection Manager via WebSocket
+- Execute commands in active browser tab:
+  - `navigate`: Navigate to URL
+  - `read-field`: Read field value by selector
+  - `write-field`: Write value to field by selector
+- Enforce client-side safety controls
+- Detect challenges (CAPTCHA/OTP) and notify user
+- Handle service worker lifecycle (Chrome MV3)
+
+**Current Status:** ✅ Implemented (POC complete)
+
+**Technology:** Chrome Extension Manifest V3, vanilla JavaScript
+
+### 3. Session Management Service (Future)
+
+**Purpose:** Manage user sessions and authentication state across services.
+
+**Responsibilities:**
+- User identity and authentication
+- Session persistence and recovery
+- Multi-device session coordination
+- Integration with external IdP (Identity Provider)
+
+**Status:** 📋 Planned (future change)
+
+**Technology:** TBD (likely Node.js + Postgres)
+
+### 4. Knowledge MCP Service (Future)
+
+**Purpose:** Provide knowledge retrieval and storage capabilities via Model Context Protocol.
+
+**Responsibilities:**
+- Store and retrieve knowledge graphs
+- Semantic search over knowledge base
+- Integration with Neo4j for graph queries
+- Expose knowledge tools via MCP
+
+**Status:** 📋 Planned (future change)
+
+**Technology:** Node.js + Neo4j, MCP protocol
+
+### 5. Browser Control MCP Service (Future)
+
+**Purpose:** Wrap Connection Manager with MCP interface for AI agent integration.
+
+**Responsibilities:**
+- Expose browser control tools via MCP
+- Translate MCP tool calls to Connection Manager commands
+- Handle approval workflows for sensitive actions
+- Provide rich context to AI agents about browser state
+
+**Status:** 📋 Planned (future change)
+
+**Technology:** Node.js, MCP protocol
+
+## Shared Packages
+
+### Types Package (`packages/types/`)
+
+**Purpose:** Shared message types and protocols used across services.
+
+**Contents:**
+- Command and result message definitions
+- Serialization/deserialization utilities
+- Type definitions for all message formats
+
+### Browser Extension Package (`packages/browser-extension/`)
+
+**Purpose:** Reusable Chrome extension code.
+
+**Contents:**
+- Service worker (background.js)
+- Popup UI (popup.html, popup.js)
+- Extension manifest
+
+## Data Flow
+
+### Command Execution Flow
+
+1. **AI Agent** decides on action (e.g., "navigate to example.com")
+2. **Browser Control MCP** receives tool call from agent
+3. **MCP Service** sends command to **Connection Manager** via WebSocket
+4. **Connection Manager** dispatches command to paired **Browser Extension**
+5. **Extension** executes command in active tab
+6. **Extension** returns result to **Connection Manager**
+7. **Connection Manager** forwards result to **MCP Service**
+8. **MCP Service** returns result to **AI Agent**
+
+### Approval Flow (for sensitive actions)
+
+1. **AI Agent** requests sensitive action (e.g., form submission)
+2. **Browser Control MCP** creates proposal with description
+3. **Proposal** sent to **Connection Manager** → **Extension** → User
+4. **User** reviews and approves/rejects in extension popup
+5. **Decision** flows back through chain
+6. If approved: command executes; if rejected: error returned
+
+## Safety Architecture
+
+### Dual-Layer Safety Controls
+
+**Server-Side (Connection Manager):**
+- Refuses submit-like commands at protocol level
+- Validates command structure before dispatch
+- Logs all commands and outcomes
+
+**Client-Side (Browser Extension):**
+- Refuses submit-like commands independently
+- Detects challenges (CAPTCHA/OTP) and pauses execution
+- Clears sensitive data on disconnect
+- No persistent storage of credentials or tokens
+
+### Audit Logging
+
+- Append-only log of all commands and results
+- In-memory for POC (no persistence)
+- Tracks: timestamp, command, outcome, correlation ID
+- Used for debugging and security review
+
+## Deployment Model
+
+### Current (POC)
+
+- **Local development:** All services run on localhost
+- **Single machine:** No distributed deployment
+- **In-memory state:** No external databases required
+
+### Future (Production)
+
+- **Containerized services:** Each service in its own container
+- **External databases:** Postgres for sessions, Neo4j for knowledge
+- **Message queue:** For async communication between services
+- **Identity provider:** Integration with external IdP (Auth0, Okta, etc.)
+
+## Technology Stack
+
+### Current
+- **Runtime:** Node.js 22+
+- **Package manager:** pnpm 9+
+- **Language:** JavaScript (ES modules)
+- **Testing:** Node.js built-in test runner
+- **Browser extension:** Chrome Manifest V3
+
+### Planned
+- **Databases:** PostgreSQL (sessions), Neo4j (knowledge graph)
+- **Protocols:** MCP (Model Context Protocol) for AI integration
+- **Containerization:** Docker for service deployment
+- **Orchestration:** Kubernetes or Docker Compose for local dev
+
+## Design Principles
+
+1. **Separation of concerns:** Each service has a clear, single responsibility
+2. **Protocol-driven:** Services communicate via well-defined message protocols
+3. **Safety by default:** Multiple layers of validation and control
+4. **Auditability:** All actions logged for security and debugging
+5. **Gradual evolution:** POC validates patterns before production implementation
+6. **Shared types:** Common message definitions prevent drift between services
+
+## Related Documentation
+
+- [Database Strategy](database-strategy.md) - Data persistence decisions
+- [Auth Model](auth-model.md) - Identity and authentication approach
+- [Browser Control POC](browser-control.md) - Detailed POC documentation
+- [ADRs](decisions/) - Architecture decision records
+
+---
+
+**Note:** This architecture document should be updated as the system evolves. Major architectural changes should include an ADR in the `decisions/` directory.

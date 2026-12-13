@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import WebSocket from 'ws';
-import { ControlServer } from '../src/server/index.js';
+import { ControlServer } from '../services/connection-manager/index.js';
 
 test('paired client can pair successfully with server pairingCode', async (t) => {
   const server = new ControlServer({ port: 8766 });

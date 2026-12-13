@@ -21,10 +21,10 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
-import { ControlServer } from '../src/server/index.js';
+import { ControlServer } from '../services/connection-manager/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const BACKGROUND_PATH = path.join(__dirname, '..', 'src', 'extension', 'background.js');
+const BACKGROUND_PATH = path.join(__dirname, '..', 'packages', 'browser-extension', 'background.js');
 const backgroundSource = fs.readFileSync(BACKGROUND_PATH, 'utf8');
 
 const TEST_TOKEN = 'itok-approval-flow';

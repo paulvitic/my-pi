@@ -1,0 +1,7 @@
+{
+  "name": "@my-pi/types",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Shared message types and protocols",
+  "main": "messages.js"
+}

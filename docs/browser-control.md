@@ -1,4 +1,4 @@
-# Implementation Summary: option-b-browser-extension-poc
+# Browser Control POC
 
 ## Status: ✅ COMPLETE (16/16 tasks)
 
@@ -34,16 +34,19 @@ A minimal proof-of-concept for controlling a logged-in browser tab via WebSocket
 
 ## Test Coverage
 
-**30 tests passing:**
-- Message serialization round-trips (3 tests)
-- Server connection tracking (2 tests)
-- Pairing handshake validation (3 tests)
-- Command dispatch and executor availability (4 tests)
-- Extension pairing state management (3 tests)
-- Audit log operations (5 tests)
-- Safety controls - submit refusal (4 tests)
-- Challenge detection heuristics (3 tests)
-- Sensitive data handling (3 tests)
+**87 tests passing:**
+- Message serialization round-trips
+- Server connection tracking
+- Pairing handshake validation
+- Command dispatch and executor availability
+- Extension pairing state management
+- Audit log operations
+- Safety controls - submit refusal
+- Challenge detection heuristics
+- Sensitive data handling
+- Tab bridging
+- Manual pairing flows
+- Proposal/approval workflows
 
 ## Key Design Decisions Implemented
 
@@ -72,7 +75,7 @@ This shows:
 1. Start the server: `npm run start:server`
 2. Open Chrome → `chrome://extensions/`
 3. Enable "Developer mode"
-4. Click "Load unpacked" → select `src/extension/`
+4. Click "Load unpacked" → select `packages/browser-extension/`
 5. Extension connects automatically and pairs with server
 
 ## Safety Features Verified
@@ -92,31 +95,39 @@ Per the proposal, future work could include:
 - Multi-tab coordination
 - Advanced challenge handling strategies
 
-## Files Created
+## File Structure
 
 ```
-package.json                           # Project manifest
-README.md                              # Usage documentation
-IMPLEMENTATION_SUMMARY.md              # This file
-src/server/index.js                    # Control server
-src/server/audit-log.js                # Audit logging
-src/shared/messages.js                 # Message types
-src/extension/manifest.json            # Extension manifest
-src/extension/background.js            # Service worker
-src/extension/popup.html               # Status popup UI
-src/extension/popup.js                 # Popup script
-tests/*.test.js                        # 30 test files
-tests/e2e-demo.js                      # End-to-end demo
+services/connection-manager/
+  index.js              # Control server
+  audit-log.js          # Audit logging
+  cli.js                # Interactive CLI driver
+
+packages/browser-extension/
+  manifest.json         # Extension manifest
+  background.js         # Service worker
+  popup.html            # Status popup UI
+  popup.js              # Popup script
+
+packages/types/
+  messages.js           # Message types and serialization
+
+tests/
+  *.test.js             # Comprehensive test suite
+  e2e-demo.js           # End-to-end demonstration
 ```
 
 ## Validation
 
 All OpenSpec tasks completed:
-- ✅ Project scaffolding (2/2)
-- ✅ Control channel server-side (3/3)
-- ✅ Browser extension client-side (4/4)
-- ✅ Audit logging (3/3)
-- ✅ Safety controls (3/3)
-- ✅ End-to-end demonstration (1/1)
+- ✅ Project scaffolding
+- ✅ Control channel server-side
+- ✅ Browser extension client-side
+- ✅ Audit logging
+- ✅ Safety controls
+- ✅ End-to-end demonstration
+- ✅ Manual pairing
+- ✅ Tab bridging
+- ✅ Action approval flow
 
-**Total: 16/16 tasks complete, 30/30 tests passing**
+**Total: 16/16 original tasks + enhancements, 87/87 tests passing**

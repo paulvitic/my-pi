@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const BACKGROUND_PATH = path.join(__dirname, '..', 'src', 'extension', 'background.js');
+const BACKGROUND_PATH = path.join(__dirname, '..', 'packages', 'browser-extension', 'background.js');
 const backgroundSource = fs.readFileSync(BACKGROUND_PATH, 'utf8');
 
 // Test-only export hook so we can reach module-level functions/state.

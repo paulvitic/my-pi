@@ -1,88 +1,220 @@
-# Browser Control POC - Option B
+# my-pi
 
-A minimal proof-of-concept for controlling a logged-in browser tab via WebSocket commands from a local server.
+AI agent platform for browser automation and knowledge management.
+
+## Overview
+
+This project is evolving from a browser control proof-of-concept into a multi-service platform that enables AI agents to:
+
+- Control logged-in browser sessions safely
+- Query and manage a knowledge graph
+- Execute actions with human approval where needed
+
+## Current State
+
+The codebase currently contains a working **Browser Control POC** that demonstrates:
+
+- WebSocket control channel between local server and Chrome extension
+- Safe command execution in logged-in browser tabs
+- Approval workflow for sensitive actions
+- Audit logging and safety controls
 
 ## Architecture
 
-- **Control Server** (Node.js): WebSocket server on loopback that dispatches commands to the extension
-- **Browser Extension** (Chrome MV3): Receives commands and executes them in the active tab using existing session
-
-## Features
-
-✓ WebSocket control channel with pairing handshake  
-✓ Command execution: navigate, read-field, write-field  
-✓ Safety controls: no auto-submit, pause-on-challenge detection  
-✓ In-memory audit logging  
-✓ Structured error handling  
-
-## Project Structure
+This is a **pnpm monorepo** organized as:
 
 ```
-src/
-  server/          # Control server
-    index.js       # Main server with WebSocket + command dispatch
-    audit-log.js   # In-memory audit logging
-  extension/       # Chrome extension
-    manifest.json  # Extension manifest (MV3)
-    background.js  # Service worker with command execution
-    popup.html     # Status popup
-    popup.js       # Popup script
-  shared/
-    messages.js    # Shared message types
-tests/             # Test suite (30 tests)
+my-pi/
+├── services/           # Deployable units (microservices)
+│   └── connection-manager/   # WebSocket server for browser control
+├── packages/           # Shared libraries
+│   ├── types/                # Message type definitions
+│   └── browser-extension/    # Chrome MV3 extension
+├── api/                # API contracts (future)
+├── apps/               # Frontend applications (future)
+└── docs/               # Documentation and architecture decisions
 ```
 
-## Running the Demo
+**Key architectural decisions:**
+- [ADR 001: Monorepo Structure](docs/decisions/001-monorepo-structure.md) - Why pnpm workspaces
+- [ADR 002: Database Choice](docs/decisions/002-database-choice.md) - Neo4j + PostgreSQL strategy
+- [ADR 003: Browser Control Evolution](docs/decisions/003-browser-control-evolution.md) - Connection Manager + MCP split
+
+## Quick Start
+
+### Prerequisites
+
+- Node.js 22+ (managed by [mise](https://mise.jdx.dev/))
+- pnpm 9+ (installed via mise)
+- Chrome browser for loading the extension
+
+### Setup
 
 ```bash
-# Run end-to-end demo
-node tests/e2e-demo.js
+# Install dependencies
+pnpm install
 
-# Run all tests
-npm test
+# Run tests
+pnpm test
 
-# Start server (for manual testing with real extension)
-npm run start:server
+# Start the connection manager server
+pnpm dev:server
+
+# In another terminal, run end-to-end demo
+pnpm demo
 ```
 
-## Loading the Extension
+### Loading the Extension
 
 1. Open Chrome and navigate to `chrome://extensions/`
 2. Enable "Developer mode" (top right)
 3. Click "Load unpacked"
-4. Select the `src/extension/` directory
+4. Select the `packages/browser-extension/` directory
 5. The extension will connect to `ws://127.0.0.1:8765` automatically
 
-## Configuration
+### Configuration
 
-Default pairing token: `dev-token-12345`  
-Set via environment variable: `PAIRING_TOKEN=your-token npm run start:server`
+Default pairing token: `dev-token-12345`
 
-## Safety Features
+Set via environment variable:
+```bash
+PAIRING_TOKEN=your-token pnpm dev:server
+```
 
-- **No auto-submit**: Refuses submit-like commands on both server and extension
-- **Challenge detection**: Pauses on CAPTCHA/OTP detection and notifies user
-- **In-memory only**: No persistent storage of sensitive data
-- **Audit logging**: All commands logged with outcomes
+## Project Structure
 
-## POC Scope
+```
+my-pi/
+├── services/
+│   └── connection-manager/       # WebSocket control server
+│       ├── index.js              # Main server implementation
+│       ├── audit-log.js          # Audit logging
+│       ├── cli.js                # CLI interface
+│       └── package.json          # Service dependencies
+├── packages/
+│   ├── types/                    # Shared message types
+│   │   └── package.json
+│   └── browser-extension/        # Chrome MV3 extension
+│       ├── manifest.json
+│       ├── background.js         # Command execution
+│       ├── popup.html/js         # Status UI
+│       └── package.json
+├── tests/                        # Test suite (87 tests)
+├── docs/                         # Documentation
+│   ├── architecture.md           # System design overview
+│   ├── database-strategy.md      # Data persistence approach
+│   ├── auth-model.md             # Identity and security model
+│   ├── browser-control.md        # POC implementation details
+│   ├── troubleshooting.md        # Common issues and solutions
+│   └── decisions/                # Architecture Decision Records
+│       ├── 001-monorepo-structure.md
+│       ├── 002-database-choice.md
+│       └── 003-browser-control-evolution.md
+├── openspec/                     # OpenSpec workflow artifacts
+└── pnpm-workspace.yaml          # Workspace configuration
+```
 
-This is a minimal proof-of-concept focusing on:
-- WebSocket control channel reliability
-- Deterministic command execution
-- Safety rail enforcement
-- Audit trail completeness
+## Development
 
-**Not included**: LLM reasoning loop, real tax portal integration, persistent storage
-
-## Testing
+### Running Tests
 
 ```bash
-# Run all tests
-npm test
+# Run all tests from root
+pnpm test
+
+# Run tests for specific service
+cd services/connection-manager && pnpm test
 
 # Run specific test file
 node --test tests/server-dispatch.test.js
 ```
 
-All 30 tests passing ✓
+### Building
+
+```bash
+# Build all packages (future: TypeScript compilation, bundling)
+pnpm build
+
+# Type checking (when TypeScript is added)
+pnpm typecheck
+```
+
+### Code Style
+
+This project uses standard JavaScript with Node.js. When TypeScript is introduced:
+- Shared compiler options in `tsconfig.base.json`
+- Each package extends base config
+- Strict mode enabled
+
+## Safety Features
+
+The browser control system enforces safety at multiple layers:
+
+- **No auto-submit**: Refuses submit-like commands on both server and extension
+- **Challenge detection**: Pauses on CAPTCHA/OTP detection and notifies user
+- **Approval required**: Sensitive actions require explicit user confirmation
+- **In-memory only**: No persistent storage of sensitive data
+- **Audit logging**: All commands logged with outcomes
+
+See [Browser Control POC](docs/browser-control.md) for detailed safety model.
+
+## Documentation
+
+Comprehensive documentation is available in [`docs/`](docs/):
+
+- **[Architecture Overview](docs/architecture.md)** - High-level system design and multi-service vision
+- **[Database Strategy](docs/database-strategy.md)** - Neo4j + PostgreSQL approach
+- **[Auth Model](docs/auth-model.md)** - User/agent identity and IdP integration
+- **[Browser Control POC](docs/browser-control.md)** - Current implementation details
+- **[Troubleshooting](docs/troubleshooting.md)** - Common issues and solutions
+- **[Architecture Decision Records](docs/decisions/)** - Formal decisions with context and rationale
+
+## Roadmap
+
+### Phase 1: Foundation ✅ (Current)
+- ✅ Monorepo restructure with pnpm workspaces
+- ✅ Browser control POC migrated to new structure
+- ✅ Documentation consolidated and architecture documented
+
+### Phase 2: Session Management (Next)
+- [ ] User authentication via external IdP
+- [ ] Persistent session storage (PostgreSQL)
+- [ ] Multi-device support
+
+### Phase 3: Knowledge MCP
+- [ ] Knowledge graph service (Neo4j)
+- [ ] Semantic search capabilities
+- [ ] Integration with OKF skill
+
+### Phase 4: Browser Control MCP
+- [ ] MCP tool interface over Connection Manager
+- [ ] Approval workflow through agent harness
+- [ ] Enhanced safety controls
+
+See [OpenSpec changes](openspec/changes/) for active work.
+
+## Contributing
+
+This project uses [OpenSpec](https://github.com/) for specification-driven development:
+
+1. **Propose**: Create a change proposal in `openspec/changes/`
+2. **Design**: Document technical approach and decisions
+3. **Implement**: Follow tasks from the proposal
+4. **Archive**: Move completed changes to archive
+
+All architectural decisions are captured as ADRs in `docs/decisions/`.
+
+## License
+
+[TODO: Add license information]
+
+## Support
+
+For issues and questions:
+- Check [Troubleshooting Guide](docs/troubleshooting.md)
+- Review [Architecture Documentation](docs/architecture.md)
+- Search existing [OpenSpec changes](openspec/changes/)
+
+---
+
+**Built with ❤️ using OpenSpec and pnpm workspaces**

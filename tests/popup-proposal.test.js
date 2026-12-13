@@ -14,7 +14,7 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const POPUP_PATH = path.join(__dirname, '..', 'src', 'extension', 'popup.js');
+const POPUP_PATH = path.join(__dirname, '..', 'packages', 'browser-extension', 'popup.js');
 const popupSource = fs.readFileSync(POPUP_PATH, 'utf8');
 
 const ALL_IDS = [

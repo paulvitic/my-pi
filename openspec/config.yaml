@@ -1,23 +1,32 @@
 schema: spec-driven
 
-# Project context (optional)
-# Add only constraints that should guide OpenSpec artifacts and workflows.
-# Include constraints an agent cannot infer by reading the code.
-# Keep general project documentation and discoverable codebase facts out.
-# Example:
-#   context: |
-#     Designs and tasks must cover Windows, macOS, and Linux
-#     Write all artifacts in Spanish
+# Project context
+context: |
+  This project uses a pnpm monorepo structure with services/, packages/, api/, and apps/ directories.
+  
+  Key architectural decisions are documented in docs/decisions/ as ADRs:
+  - 001-monorepo-structure.md: Why pnpm workspaces with this directory layout
+  - 002-database-choice.md: Neo4j for knowledge graphs, PostgreSQL for operational data
+  - 003-browser-control-evolution.md: Connection Manager + MCP split architecture
+  
+  Additional documentation:
+  - docs/architecture.md: High-level system design and multi-service vision
+  - docs/database-strategy.md: Data persistence approach and rationale
+  - docs/auth-model.md: User/agent identity and IdP integration
+  - docs/browser-control.md: Current POC implementation details
+  - docs/troubleshooting.md: Common development issues and solutions
+  
+  When proposing changes, reference relevant architecture docs to ensure consistency
+  with existing decisions. New architectural decisions should be captured as ADRs
+  in docs/decisions/.
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always state what is out of scope
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+# Per-artifact rules
+rules:
+  proposal:
+    - Reference relevant architecture docs from docs/ when making architectural decisions
+    - Check docs/decisions/ for existing ADRs before proposing new patterns
+    - If the change affects architecture, note which ADRs may need updating
+    - Keep proposals focused on what and why; implementation details go in design.md
 
 # Per-operation guidance (optional)
 # Add advisory guidance for how apply and archive work should be conducted.

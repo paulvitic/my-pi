@@ -9,8 +9,8 @@
  * result and audit trail. Use it to drive the approval flow end-to-end.
  *
  * Usage:
- *   node src/server/cli.js            # default port 8765
- *   PORT=9000 node src/server/cli.js  # custom port
+ *   node services/connection-manager/cli.js            # default port 8765
+ *   PORT=9000 node services/connection-manager/cli.js  # custom port
  *
  * Commands at the prompt:
  *   propose <action> [params-json] [description]   propose an action for approval

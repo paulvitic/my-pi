@@ -197,3 +197,16 @@ test('cli: exec dispatches a direct command and returns its result', async () =>
     cli.child.kill('SIGTERM');
   }
 });
+test('cli: exec of a page mutation is refused (must be proposed) and never reaches the extension', async () => {
+  const { cli, extSocket, setOnMessage } = await startCli();
+  let reached = false;
+  setOnMessage((msg) => { if (msg.type === 'command' || msg.type === 'propose') reached = true; return false; });
+  try {
+    const out = await sendLine(cli, `exec write-field {"selector":"#a","value":"v"}`, /Error:/);
+    assert.match(out, /Error: approval-required/);
+    assert.strictEqual(reached, false);
+  } finally {
+    extSocket.close();
+    cli.child.kill('SIGTERM');
+  }
+});

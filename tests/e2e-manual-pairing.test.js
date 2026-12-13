@@ -81,7 +81,7 @@ test('e2e: full manual pairing and disconnect flow', async (t) => {
 });
 
 test('e2e: wrong pairing code is rejected end-to-end', async (t) => {
-  const PORT = 8791;
+  const PORT = 8891; // was 8791, which server-proposal.test.js also binds (parallel runs collided)
   const server = new ControlServer({ port: PORT });
 
   const extension = new WebSocket(`ws://127.0.0.1:${PORT}`);

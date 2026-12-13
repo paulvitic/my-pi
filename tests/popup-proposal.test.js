@@ -234,3 +234,58 @@ test('proposal cleared by background returns popup to normal view', async () => 
   assert.ok(s.elements['approval-panel'].classList.contains('hidden'), 'approval panel hidden when proposal clears');
   assert.ok(!s.elements['connected-panel'].classList.contains('hidden'), 'normal view restored');
 });
+// --- add-browser-control-mcp-surface: entry / selection / click proposals ---
+
+async function showProposal(proposal) {
+  const s = createPopupSandbox();
+  s.setStatus({ connected: true, paired: true, url: 'ws://x', bridgedTabId: 7, pendingProposal: proposal });
+  await fireInterval(s);
+  return s;
+}
+
+test('write-field proposal shows target element and the full value to be entered', async () => {
+  const s = await showProposal({
+    id: 'w1', name: 'write-field', params: { index: 2, value: 'ada@example.org' },
+    description: 'Fill email', summary: ['Enter "ada@example.org" into: Email (input, email)'],
+    expiresAt: Date.now() + 30_000
+  });
+  const text = s.elements['proposal-target'].textContent;
+  assert.ok(!s.elements['approval-panel'].classList.contains('hidden'));
+  assert.match(text, /bridged tab #7/);
+  assert.match(text, /Enter "ada@example\.org" into: Email \(input, email\)/);
+});
+
+test('select-option proposal shows the control and chosen option', async () => {
+  const s = await showProposal({
+    id: 's1', name: 'select-option', params: { index: 3, value: 'tr' }, description: 'Pick country',
+    summary: ['Choose "tr" in: Country (select)'], expiresAt: Date.now() + 30_000
+  });
+  assert.match(s.elements['proposal-target'].textContent, /Choose "tr" in: Country \(select\)/);
+});
+
+test('click proposal shows the target name and link destination', async () => {
+  const s = await showProposal({
+    id: 'c1', name: 'click', params: { index: 5 }, description: 'Go on',
+    summary: ['Click: Next (a)', 'Link destination: https://example.test/next'], expiresAt: Date.now() + 30_000
+  });
+  const text = s.elements['proposal-target'].textContent;
+  assert.match(text, /Click: Next/);
+  assert.match(text, /Link destination: https:\/\/example\.test\/next/);
+});
+
+test('legacy proposals without a summary still render (bridged tab line only)', async () => {
+  const s = await showProposal({ id: 'l1', name: 'navigate', params: {}, description: 'Go', expiresAt: Date.now() + 30_000 });
+  assert.strictEqual(s.elements['proposal-target'].textContent, 'Will act on bridged tab #7');
+});
+
+test('entry proposal expiry clears the approval view like any other proposal', async () => {
+  const s = await showProposal({
+    id: 'e1', name: 'write-field', params: { index: 1, value: 'x' }, description: 'd',
+    summary: ['Enter "x" into: Name (input)'], expiresAt: Date.now() + 30_000
+  });
+  assert.ok(!s.elements['approval-panel'].classList.contains('hidden'));
+  s.setStatus({ connected: true, paired: true, url: 'ws://x', bridgedTabId: 7, pendingProposal: null }); // extension timed it out
+  await fireInterval(s);
+  assert.ok(s.elements['approval-panel'].classList.contains('hidden'));
+  assert.ok(!s.elements['connected-panel'].classList.contains('hidden'));
+});

@@ -14,7 +14,7 @@
  *
  * Commands at the prompt:
  *   propose <action> [params-json] [description]   propose an action for approval
- *   exec <action> [params-json]                    dispatch a direct command
+ *   exec <action> [params-json]                    dispatch a direct read-only command
  *   status                                         show connection + pending state
  *   audit                                          show audit log entries
  *   help                                           list commands
@@ -38,17 +38,21 @@ function printHelp() {
   console.log(`
 Commands:
   propose <action> [params-json] [description]   Propose an action for user approval
-  exec <action> [params-json]                    Dispatch a direct command (no approval)
+  exec <action> [params-json]                    Dispatch a direct read-only command (no approval)
   status                                         Show connection + pending proposal state
   audit [last N]                                 Show recent audit log entries
   help                                           Show this help
   quit                                           Exit
 
-Actions: navigate | read-field | write-field
+Direct (exec) actions:    navigate | read-field | read-page
+Approval-gated (propose): write-field | select-option | set-checkbox | click | submit
+  Page mutations are refused as direct commands; propose them so the user can accept.
+  Targets: {"selector":"#css"} or {"index":N} (element number from the last read-page).
 
 Examples:
-  propose navigate {"url":"https://example.com"} "Open example.com"
-  propose write-field {"selector":"#email","value":"a@b.com"} "Fill email"
+  exec read-page
+  propose write-field {"index":2,"value":"a@b.com"} "Fill email"
+  propose click {"selector":"#next"} "Click Next"
   exec read-field {"selector":"#email"}
 `);
 }

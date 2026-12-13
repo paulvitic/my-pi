@@ -191,9 +191,9 @@
       font-size: 12px;
       color: #6c757d;
       margin-bottom: 8px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      white-space: pre-wrap;      /* one line per summary entry */
+      overflow-wrap: anywhere;    /* long values / URLs wrap instead of clipping */
+      color: #212529;
     }
     #proposal-details {
       margin-bottom: 10px;

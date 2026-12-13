@@ -1,6 +1,7 @@
 import { WebSocketServer } from 'ws';
 import { randomUUID, randomBytes } from 'crypto';
 import { AuditLog } from './audit-log.js';
+import { isMutationAction, createStatusSnapshot } from '@my-pi/types';
 
 const PORT = 8765;
 const HOST = '127.0.0.1';
@@ -248,6 +249,20 @@ class ControlServer {
       throw new Error('submit-refused');
     }
 
+    // Server-side safety check: page mutations (entry, selection, click,
+    // submit) never run as direct commands; they must be proposed and
+    // accepted by the user (see proposeCommand).
+    if (isMutationAction(name)) {
+      this.auditLog.append({
+        commandId: 'refused',
+        name,
+        target: JSON.stringify(params),
+        dispatchOutcome: 'failure',
+        error: 'approval-required-server'
+      });
+      throw new Error('approval-required');
+    }
+
     const ws = this.getPairedConnection();
     
     if (!ws) {
@@ -295,8 +310,8 @@ class ControlServer {
    *                                  'proposal-timeout' when unanswered
    *   outcome 'rejected'           — user rejected; nothing was executed
    *
-   * Safety: submit-like commands are refused (same server-side check as
-   * dispatchCommand). Only one proposal may be pending at a time; proposing
+   * Safety: unknown submit-like command names are refused (same server-side
+   * check as dispatchCommand); known mutation actions are proposable. Only one proposal may be pending at a time; proposing
    * while another is pending rejects with error 'busy'.
    *
    * @param {string} name - Action name, e.g. 'navigate'.
@@ -305,8 +320,10 @@ class ControlServer {
    * @param {number} [timeoutMs] - Proposal expiry in ms (default 60s).
    */
   async proposeCommand(name, params = {}, description = '', timeoutMs = DEFAULT_PROPOSAL_TIMEOUT_MS) {
-    // Server-side safety check: refuse submit-like commands (same as dispatch)
-    if (this.isSubmitLikeCommand(name, params)) {
+    // Server-side safety check: refuse submit-like commands (same as dispatch).
+    // Known mutation actions (including 'submit') are exactly what proposals
+    // exist for, so they skip this check and go to the user for a decision.
+    if (!isMutationAction(name) && this.isSubmitLikeCommand(name, params)) {
       this.auditLog.append({
         commandId: 'refused',
         name,
@@ -378,6 +395,19 @@ class ControlServer {
       }
     }
     return null;
+  }
+
+  /**
+   * Local status snapshot (no extension round-trip). Used by the MCP `status`
+   * tool. The bridged tab lives in the extension and is reported implicitly:
+   * commands fail with 'no-target-tab' while none is selected.
+   */
+  getStatus() {
+    return createStatusSnapshot({
+      paired: this.hasExecutor(),
+      pendingProposals: this.pendingProposals.size,
+      pendingCommands: this.pendingCommands.size
+    });
   }
 
   hasExecutor() {

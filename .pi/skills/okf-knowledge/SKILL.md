@@ -9,7 +9,7 @@ An **OKF v0.2 vault** is a directory of markdown concept files with YAML frontma
 
 ## Resolving the vault root (do this FIRST, every conversation)
 
-1. **If the user has already named a vault** in this conversation (a path, or an unambiguous reference like "the vault at /home/paul/Workspaces/ai/agent/knowledge"), use it. Set it as `<vault>` below.
+1. **If the user has already named a vault** in this conversation (a path, or an unambiguous reference like "the knowledge vault"), use it. Set it as `<vault>` below.
 2. **Otherwise, ask:** "Which OKF vault should I work with? Give me the path to the vault root." Do not guess, do not default, do not read or write any vault files before the user answers.
 3. **Verify:** the given path must contain a root `index.md`. If it doesn't, say so and ask whether it's the right path or a different vault layout.
 4. **Remember** `<vault>` for the rest of the conversation. If the user later switches vaults, re-verify as above.

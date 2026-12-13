@@ -80,7 +80,7 @@ packages:
 
 Recorded in design.md:
 
-- vektor-agent already uses this pattern successfully
+- The pattern was already in use successfully in another project of mine
 - pnpm is fast and efficient with disk space
 - Clear separation: services = deployable units, packages = shared code,
   api = contracts, apps = frontends
@@ -285,7 +285,6 @@ Test scripts aggregate via root package.json:
 - [pnpm Workspaces Documentation](https://pnpm.io/workspaces)
 - [Nx Monorepo](https://nx.dev/) (alternative considered)
 - [Turborepo](https://turbo.build/) (alternative considered)
-- vektor-agent monorepo structure (reference implementation)
 
 ## Review History
 

@@ -2,8 +2,8 @@
 
 ## 1. Wire protocol additions (atomic per ADR 003 boundary 3)
 
-- [ ] 1.1 Extend `packages/types/messages.js` with the proposal action vocabulary for mutations (`write-field`, `select-option`/`set-checkbox`, `click`, `submit`) and element-index targeting fields on propose payloads; add a `read-page` command shape and result shape; add a lightweight `status` command/result shape — verify `node --test` on packages/types still passes and the new shapes are exercised by a contract unit test asserting envelope/correlation-ID conventions
-- [ ] 1.2 Add `@modelcontextprotocol/sdk` as a dependency of `services/connection-manager/` — verify `pnpm install` succeeds and the module resolves via a smoke import in a scratch test
+- [x] 1.1 Extend `packages/types/messages.js` with the proposal action vocabulary for mutations (`write-field`, `select-option`/`set-checkbox`, `click`, `submit`) and element-index targeting fields on propose payloads; add a `read-page` command shape and result shape; add a lightweight `status` command/result shape — verify `node --test` on packages/types still passes and the new shapes are exercised by a contract unit test asserting envelope/correlation-ID conventions
+- [x] 1.2 Add `@modelcontextprotocol/sdk` as a dependency of `services/connection-manager/` — verify `pnpm install` succeeds and the module resolves via a smoke import in a scratch test
 
 ## 2. Extension: read-page executor
 

@@ -19,8 +19,8 @@
 
 ## 4. Extension popup: entry/selection proposals
 
-- [ ] 4.1 Extend `packages/browser-extension/popup.js` rendering to display entry, selection, and click proposals with target element identity and full proposed value/option (for clicks: accessible name + href/context) alongside Accept/Reject — verify popup-side tests render a write-field proposal, a select-option proposal, and a click proposal correctly, including expiry behavior
-- [ ] 4.2 Ensure accepted entry, selection, and click proposals execute against the bridged tab via the existing execute path and return correlated results — verify end-to-end extension tests: propose write-field → accept → page modified; propose click → accept → navigation/click executed; both return correlated results
+- [x] 4.1 Extend `packages/browser-extension/popup.js` rendering to display entry, selection, and click proposals with target element identity and full proposed value/option (for clicks: accessible name + href/context) alongside Accept/Reject — verify popup-side tests render a write-field proposal, a select-option proposal, and a click proposal correctly, including expiry behavior
+- [x] 4.2 Ensure accepted entry, selection, and click proposals execute against the bridged tab via the existing execute path and return correlated results — verify end-to-end extension tests: propose write-field → accept → page modified; propose click → accept → navigation/click executed; both return correlated results
 
 ## 5. MCP surface
 

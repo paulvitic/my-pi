@@ -26,6 +26,10 @@ let bridgedTabId = null; // tab explicitly selected by user for command executio
 // Pending action proposal awaiting user decision in the popup:
 // { id, name, params, description, expiresAt } or null when none pending.
 let pendingProposal = null;
+// Summary of the most recent read-page result ({ tabId, url, elements }).
+// Used only to describe proposal targets to the user in the popup; execution
+// resolves elements from the in-page snapshot, never from this copy.
+let lastSnapshot = null;
 
 /**
  * Connect to the control server using the provided pairing code.
@@ -183,11 +187,15 @@ function handlePropose(message) {
   }
 
   const expiresAt = Date.now() + PROPOSAL_TIMEOUT_MS;
+  const params = message.params || {};
   pendingProposal = {
     id: message.id,
     name: message.name,
-    params: message.params || {},
+    params,
     description: message.description || '',
+    // Extension-derived description of what will happen, shown beside the
+    // agent-supplied description so the user does not have to trust it alone.
+    summary: describeProposal(message.name, params),
     expiresAt
   };
 
@@ -216,8 +224,59 @@ function publicProposalState(proposal) {
     name: proposal.name,
     params: proposal.params,
     description: proposal.description,
+    summary: proposal.summary || [],
     expiresAt: proposal.expiresAt
   };
+}
+
+/**
+ * Resolve a proposal's target (element index or selector) to a short human
+ * label using the last read-page summary. Only for display.
+ */
+function describeTarget(params) {
+  if (params.index !== undefined && params.index !== null) {
+    const snap = lastSnapshot;
+    const el = snap && snap.tabId === bridgedTabId
+      ? snap.elements.find((e) => e.index === Number(params.index))
+      : null;
+    if (!el) {
+      return { text: `element #${params.index} (details unavailable \u2014 page was not read in this tab)`, el: null };
+    }
+    const kind = el.type ? `${el.tag}, ${el.type}` : el.tag;
+    return { text: `${el.name || '(unnamed)'} (${kind})`, el };
+  }
+  if (params.selector) return { text: `selector ${params.selector}`, el: null };
+  return { text: '(no explicit target)', el: null };
+}
+
+/**
+ * Build the lines the popup shows for a proposal: target element and the
+ * value/option/destination that will be applied. Values are shown in full;
+ * password targets are masked since the popup is not a secure surface.
+ */
+function describeProposal(name, params) {
+  const { text: target, el } = describeTarget(params);
+  const masked = el && el.redacted;
+  const shown = (v) => (masked ? `(hidden, ${String(v).length} characters)` : JSON.stringify(String(v)));
+  switch (name) {
+    case 'write-field':
+      return [`Enter ${shown(params.value)} into: ${target}`];
+    case 'select-option':
+      return [`Choose ${JSON.stringify(String(params.value))} in: ${target}`];
+    case 'set-checkbox':
+      return [`Set ${target} to ${params.checked === false ? 'unchecked' : 'checked'}`];
+    case 'click': {
+      const lines = [`Click: ${target}`];
+      if (el && el.href) lines.push(`Link destination: ${el.href}`);
+      return lines;
+    }
+    case 'submit':
+      return [params.index !== undefined || params.selector ? `Submit via: ${target}` : 'Submit the only form on the page'];
+    case 'navigate':
+      return [`Navigate to: ${params.url}`];
+    default:
+      return [];
+  }
 }
 
 /**
@@ -661,6 +720,7 @@ async function executeReadPage(tab) {
   if (!page || page.unreadable) {
     return { outcome: 'failure', data: { error: 'page-not-readable', message: 'Page has no readable HTML document.' } };
   }
+  lastSnapshot = { tabId: tab.id, url: page.url, elements: page.elements || [] };
   return { outcome: 'success', data: page };
 }
 
@@ -894,6 +954,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     chrome.tabs.get(message.tabId)
       .then(() => {
         bridgedTabId = message.tabId;
+        lastSnapshot = null; // snapshot belonged to the previously bridged tab
         sendResponse({ type: 'tab-selected', tabId: message.tabId });
       })
       .catch(() => {

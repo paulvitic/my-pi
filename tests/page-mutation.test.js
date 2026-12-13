@@ -185,3 +185,67 @@ test('accepted proposals for each mutation action execute and return correlated 
     assert.deepStrictEqual(plain(call.args), [name, params]);
   }
 });
+
+// --- proposal summaries computed by the extension (trusted description) ---
+
+const HOOK2 = `globalThis.__d = { describeProposal, handleMessage, publicProposalState, getPendingProposal: () => pendingProposal, rejectPendingProposal,
+  setBridgedTabId: (i) => { bridgedTabId = i; }, executeReadPage, sim: (sent) => { ws = { readyState: 1, send: (d) => sent.push(JSON.parse(d)), close() {} }; paired = true; } };`;
+function describeSandbox(executeScript) {
+  const chrome = {
+    runtime: { onMessage: { addListener() {} }, onSuspend: { addListener() {} }, sendMessage: () => Promise.resolve() },
+    tabs: { get: async (id) => ({ id }), onRemoved: { addListener() {} }, update: async () => {} },
+    scripting: { executeScript }, notifications: { create() {} }
+  };
+  const ctx = vm.createContext({ chrome, WebSocket: class { static OPEN = 1; }, console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout });
+  vm.runInContext(source + HOOK2, ctx);
+  return ctx.__d;
+}
+
+const SNAP = { url: 'https://example.test/', title: 't', text: '', elementCount: 4, elements: [
+  { index: 1, tag: 'input', type: 'email', name: 'Email' },
+  { index: 2, tag: 'input', type: 'password', name: 'Password', redacted: true },
+  { index: 3, tag: 'a', name: 'Next', href: 'https://example.test/next' },
+  { index: 4, tag: 'select', name: 'Country' }
+] };
+
+test('describeProposal uses the last read-page snapshot to name targets', async () => {
+  const d = describeSandbox(async () => [{ result: SNAP }]);
+  d.setBridgedTabId(1);
+  assert.deepStrictEqual(plain(d.describeProposal('write-field', { index: 1, value: 'a@b.c' })), ['Enter "a@b.c" into: element #1 (details unavailable \u2014 page was not read in this tab)']);
+  await d.executeReadPage({ id: 1 });
+  assert.deepStrictEqual(plain(d.describeProposal('write-field', { index: 1, value: 'a@b.c' })), ['Enter "a@b.c" into: Email (input, email)']);
+  assert.deepStrictEqual(plain(d.describeProposal('select-option', { index: 4, value: 'tr' })), ['Choose "tr" in: Country (select)']);
+  assert.deepStrictEqual(plain(d.describeProposal('set-checkbox', { index: 4, checked: false })), ['Set Country (select) to unchecked']);
+  assert.deepStrictEqual(plain(d.describeProposal('click', { index: 3 })), ['Click: Next (a)', 'Link destination: https://example.test/next']);
+  assert.deepStrictEqual(plain(d.describeProposal('submit', {})), ['Submit the only form on the page']);
+  assert.deepStrictEqual(plain(d.describeProposal('click', { selector: '#go' })), ['Click: selector #go']);
+});
+
+test('describeProposal masks values typed into password fields', async () => {
+  const d = describeSandbox(async () => [{ result: SNAP }]);
+  d.setBridgedTabId(1);
+  await d.executeReadPage({ id: 1 });
+  const [line] = plain(d.describeProposal('write-field', { index: 2, value: 'hunter22' }));
+  assert.match(line, /hidden, 8 characters/);
+  assert.ok(!line.includes('hunter22'));
+});
+
+test('snapshot summary is ignored once the bridged tab changes', async () => {
+  const d = describeSandbox(async () => [{ result: SNAP }]);
+  d.setBridgedTabId(1);
+  await d.executeReadPage({ id: 1 });
+  d.setBridgedTabId(2);
+  assert.match(d.describeProposal('click', { index: 3 })[0], /details unavailable/);
+});
+
+test('pending proposal exposes the extension-derived summary to the popup', async () => {
+  const d = describeSandbox(async () => [{ result: SNAP }]);
+  d.sim([]);
+  d.setBridgedTabId(1);
+  await d.executeReadPage({ id: 1 });
+  d.handleMessage({ type: 'propose', id: 'p1', name: 'click', params: { index: 3 }, description: 'agent text' });
+  const pub = plain(d.publicProposalState(d.getPendingProposal()));
+  assert.strictEqual(pub.description, 'agent text');
+  assert.deepStrictEqual(pub.summary, ['Click: Next (a)', 'Link destination: https://example.test/next']);
+  d.rejectPendingProposal(); // clears the 60s expiry timer so the test process can exit
+});

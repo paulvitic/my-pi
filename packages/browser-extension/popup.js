@@ -164,9 +164,13 @@ document.addEventListener('DOMContentLoaded', () => {
     proposalDescription.textContent = proposal.description || `Execute ${proposal.name}`;
 
     const bridgedTabId = currentStatus.bridgedTabId;
-    proposalTarget.textContent = bridgedTabId
+    const tabLine = bridgedTabId
       ? `Will act on bridged tab #${bridgedTabId}`
       : 'No tab selected — action cannot run until a tab is selected';
+    // Extension-derived lines (target element, value/option/destination)
+    // follow the tab line so the user sees exactly what will change.
+    const summary = Array.isArray(proposal.summary) ? proposal.summary : [];
+    proposalTarget.textContent = [tabLine, ...summary].join('\n');
 
     proposalRaw.textContent = JSON.stringify(
       { name: proposal.name, params: proposal.params },

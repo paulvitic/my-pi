@@ -7,7 +7,8 @@ context: |
   Key architectural decisions are documented in docs/decisions/ as ADRs:
   - 001-monorepo-structure.md: Why pnpm workspaces with this directory layout
   - 002-database-choice.md: Neo4j for knowledge graphs, PostgreSQL for operational data
-  - 003-browser-control-evolution.md: Connection Manager + MCP split architecture
+  - 003-browser-control-evolution.md: Convert connection-manager to an MCP service (supersedes
+    the earlier "separate proxying service" direction in design.md)
   
   Additional documentation (an OKF v0.2 vault; see docs/index.md):
   - docs/architecture.md: Current system design and multi-service direction

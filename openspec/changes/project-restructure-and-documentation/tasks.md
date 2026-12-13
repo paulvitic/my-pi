@@ -61,11 +61,11 @@
 
 ## 9. Verification and Cleanup
 
-- [ ] 9.1 Run full test suite and verify all 30 tests pass with new structure
-- [ ] 9.2 Start WebSocket server manually and verify extension can pair and execute commands
-- [ ] 9.3 Check git history shows file moves (not deletes + adds) using git log --follow
-- [ ] 9.4 Remove any unused files or empty directories left after migration
-- [ ] 9.5 Commit all changes with clear message about restructuring and verify commit history is clean
+- [x] 9.1 Run full test suite and verify all 30 tests pass with new structure
+- [x] 9.2 Start WebSocket server manually and verify extension can pair and execute commands
+- [x] 9.3 Check git history shows file moves (not deletes + adds) using git log --follow
+- [x] 9.4 Remove any unused files or empty directories left after migration
+- [x] 9.5 Commit all changes with clear message about restructuring and verify commit history is clean
 
 ## Workflow follow-up
 

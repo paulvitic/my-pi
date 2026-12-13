@@ -11,8 +11,8 @@ status: stable
 > repository. Specific schemas, connection handling, and operational tuning are
 > deferred to the changes that implement them.
 >
-> **Sources:** [design.md §5](../openspec/changes/project-restructure-and-documentation/design.md),
-> [proposal.md](../openspec/changes/project-restructure-and-documentation/proposal.md)
+> **Sources:** [design.md §5](../openspec/changes/archive/2026-12-13-project-restructure-and-documentation/design.md),
+> [proposal.md](../openspec/changes/archive/2026-12-13-project-restructure-and-documentation/proposal.md)
 
 ## Decision
 

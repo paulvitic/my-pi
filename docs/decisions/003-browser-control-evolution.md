@@ -5,7 +5,7 @@ tags: [my-pi]
 status: stable
 sources:
   - id: design-md
-    resource: ../../openspec/changes/project-restructure-and-documentation/design.md
+    resource: ../../openspec/changes/archive/2026-12-13-project-restructure-and-documentation/design.md
     title: Restructure design.md (lines 62, 68)
     author: human:paul
     last_modified: 2025-12-13T00:00:00Z
@@ -20,7 +20,8 @@ sources:
 
 ## Status
 
-✅ Accepted (2025-12-13). **Supersedes** the direction recorded at `design.md:62`, which
+✅ Accepted (2025-12-13). **Implemented** by the `add-browser-control-mcp-surface` change (see
+[Implementation note](#implementation-note)). **Supersedes** the direction recorded at `design.md:62`, which
 said the browser control MCP would be "a separate service that proxies to connection
 manager". That line is now stale; see [Reversal](#reversal-of-the-recorded-direction).
 
@@ -83,6 +84,15 @@ change remains pure restructuring.
 The original wording was recorded as a direction during early sketching. It was never
 weighed against the convert option, which is why this review happened.
 
+## Implementation note
+
+Implemented as `mcp-server.js` / `mcp-stdio.js` in `services/connection-manager/`: the stdio
+process hosts `ControlServer` itself and calls `dispatchCommand` / `proposeCommand`, the same
+path the CLI uses. The server has no controller role over the WebSocket, so a loopback client
+was not used. Boundaries 1–5 held. Two existing assertions changed deliberately: direct page
+mutations are now refused (all mutations are proposals), and an accepted `write-field`
+reports `{ written: true }`. See [Browser Control](/browser-control.md).
+
 ## Alternatives Considered
 
 ### Separate MCP proxy service *(the previously recorded direction)*
@@ -137,7 +147,7 @@ Until then, the convert approach stands and no wrapper is built.
 
 ## References
 
-- [Browser Control POC](/browser-control.md) — what was built and how to run it
+- [Browser Control](/browser-control.md) — what was built and how to run it
 - [Architecture Overview](/architecture.md) — where this service sits in the platform
 - [ADR 001: Monorepo Structure](/decisions/001-monorepo-structure.md) — why `services/` and `packages/`
 - OpenSpec specs: `action-approval`, `action-audit-log`, `browser-action-execution`,

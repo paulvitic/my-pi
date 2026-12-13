@@ -27,6 +27,7 @@ Only the Connection Manager and Browser Extension exist today. Concepts marked
 - [ADR 001: Monorepo Structure](/decisions/001-monorepo-structure.md) — pnpm workspaces with services/packages/apps
 - [ADR 002: Database Choice](/decisions/002-database-choice.md) — Neo4j for knowledge, PostgreSQL for operational data
 - [ADR 003: Browser Control Evolution](/decisions/003-browser-control-evolution.md) — convert the service to MCP rather than wrapping it
+- [ADR 004: TypeScript as the Project Language](/decisions/004-typescript-as-project-language.md) — all code eventually TypeScript; native type stripping, separate type check
 
 ## Vault conventions
 

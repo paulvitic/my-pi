@@ -3,13 +3,17 @@ import assert from 'node:assert';
 import WebSocket from 'ws';
 import { ControlServer } from '../services/connection-manager/index.js';
 
+// Dedicated port: the default 8765 is held by any running browser-control server
+// (for example a Pi session), which made this file hang. 8893 is unused elsewhere.
+const PORT = 8893;
+
 test('server accepts connection and tracks client', async (t) => {
-  const server = new ControlServer();
+  const server = new ControlServer({ port: PORT });
   
   // Give server time to start
   await new Promise(resolve => setTimeout(resolve, 100));
   
-  const client = new WebSocket('ws://127.0.0.1:8765');
+  const client = new WebSocket(`ws://127.0.0.1:${PORT}`);
   
   await new Promise((resolve, reject) => {
     client.on('open', resolve);
@@ -24,11 +28,11 @@ test('server accepts connection and tracks client', async (t) => {
 });
 
 test('server removes client on disconnect', async (t) => {
-  const server = new ControlServer();
+  const server = new ControlServer({ port: PORT });
   
   await new Promise(resolve => setTimeout(resolve, 100));
   
-  const client = new WebSocket('ws://127.0.0.1:8765');
+  const client = new WebSocket(`ws://127.0.0.1:${PORT}`);
   
   await new Promise((resolve, reject) => {
     client.on('open', resolve);

@@ -4,7 +4,7 @@
  * This script demonstrates the full loop:
  * 1. Server starts and waits for extension connection
  * 2. Extension pairs with server
- * 3. Server dispatches a sequence of commands (navigate, read-field, write-field)
+ * 3. Server dispatches navigate/read-field and proposes write-field (approval-gated)
  * 4. Results are captured and audit log is verified
  */
 
@@ -47,8 +47,9 @@ async function runDemo() {
   // Set up command handler on "extension" side
   extension.on('message', (data) => {
     const msg = JSON.parse(data.toString());
-    if (msg.type === 'command') {
-      console.log(`  → Extension received command: ${msg.name}`);
+    if (msg.type === 'command' || msg.type === 'propose') {
+      console.log(`  → Extension received ${msg.type}: ${msg.name}`);
+      if (msg.type === 'propose') console.log('    (simulating the user clicking Accept)');
       
       // Simulate successful execution
       setTimeout(() => {
@@ -80,12 +81,13 @@ async function runDemo() {
     });
     console.log(`  Outcome: ${result2.outcome}\n`);
     
-    // Command 3: Write field
-    console.log('Command 3: write-field');
-    const result3 = await server.dispatchCommand('write-field', { 
+    // Command 3: Write field — page mutations require user approval, so
+    // this goes through the proposal path rather than a direct command.
+    console.log('Command 3: write-field (proposed, approved by user)');
+    const result3 = await server.proposeCommand('write-field', { 
       selector: '#input-field', 
       value: 'test-value' 
-    });
+    }, 'Fill #input-field with "test-value"');
     console.log(`  Outcome: ${result3.outcome}\n`);
     
     // Verify audit log

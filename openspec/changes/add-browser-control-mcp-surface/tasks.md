@@ -13,9 +13,9 @@
 
 ## 3. Server: mutation gating and new commands
 
-- [ ] 3.1 Add dispatch-level gating in `services/connection-manager/index.js`: direct `command` messages whose action is in the mutation set (`write-field`, `select-option`/`set-checkbox`, `click`, `submit`) are refused unless tied to an accepted proposal; refusal recorded in audit log — verify unit tests cover refusal of each mutation action, audit entry content, and that proposal-tied execution still succeeds
-- [ ] 3.2 Wire `read-page` and `status` through the server dispatch path (`status` answered from server state without extension round-trip) — verify unit tests cover both happy paths and the no-connected-extension case
-- [ ] 3.3 Update CLI driver and existing tests to use the proposal path for mutations instead of direct write-field — verify the full existing suite (87 tests) passes with updated mutation assertions
+- [x] 3.1 Add dispatch-level gating in `services/connection-manager/index.js`: direct `command` messages whose action is in the mutation set (`write-field`, `select-option`/`set-checkbox`, `click`, `submit`) are refused unless tied to an accepted proposal; refusal recorded in audit log — verify unit tests cover refusal of each mutation action, audit entry content, and that proposal-tied execution still succeeds
+- [x] 3.2 Wire `read-page` and `status` through the server dispatch path (`status` answered from server state without extension round-trip) — verify unit tests cover both happy paths and the no-connected-extension case
+- [x] 3.3 Update CLI driver and existing tests to use the proposal path for mutations instead of direct write-field — verify the full existing suite (87 tests) passes with updated mutation assertions
 
 ## 4. Extension popup: entry/selection proposals
 

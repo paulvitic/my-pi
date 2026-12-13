@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "@my-pi/types": "workspace:^",
     "ws": "^8.18.0",
     "zod": "^4.6.7"
   }

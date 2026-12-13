@@ -194,7 +194,7 @@ async function waitFor(predicate, timeoutMs = 2000, intervalMs = 10) {
 test('e2e: propose → accept executes against bridged tab and audits accepted+executed', async () => {
   const { server, extSocket, api } = await setupFullStack(8801, {
     tabs: { 42: { id: 42, url: 'https://shop.example.com' } },
-    onScript: () => [{ result: { found: true, value: 'written-ok', detected: false } }]
+    onScript: () => [{ result: { written: true } }]
   });
 
   try {
@@ -228,8 +228,8 @@ test('e2e: propose → accept executes against bridged tab and audits accepted+e
 
     const result = await proposalPromise;
     assert.strictEqual(result.outcome, 'success', `proposal should succeed: ${JSON.stringify(result)}`);
-    // executeWriteField returns { selector } on success — mirror the real shape
-    assert.deepStrictEqual(result.data, { selector: '#email' });
+    // pageMutate reports { written: true } for an accepted write-field
+    assert.deepStrictEqual(result.data, { written: true });
 
     // Execution targeted the bridged tab
     assert.deepStrictEqual(scriptHook.targetedTabIds, [42], 'action executed against the bridged tab');
@@ -242,7 +242,7 @@ test('e2e: propose → accept executes against bridged tab and audits accepted+e
     assert.strictEqual(entry.dispatchOutcome, 'proposed');
     assert.strictEqual(entry.approvalDecision, 'accepted');
     assert.strictEqual(entry.executionOutcome, 'success');
-    assert.deepStrictEqual(entry.executionData, { selector: '#email' });
+    assert.deepStrictEqual(entry.executionData, { written: true });
 
     // Pending state fully cleared on the extension side
     assert.strictEqual(api.getPendingProposal(), null);

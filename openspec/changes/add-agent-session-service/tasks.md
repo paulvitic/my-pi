@@ -37,7 +37,14 @@ Conventions: TypeScript with strict settings, run directly by Node's type stripp
 ## 5. Documentation and end-to-end check
 
 - [x] 5.1 Add a runbook page for the service to `docs/` with the `okf-knowledge` skill (how to start it, pairing, configuration variables, the safety properties and what is intentionally missing), link it from `docs/index.md` and add a `docs/log.md` entry. Verify every link in `docs/` resolves and the page names no private paths or machine details.
-- [ ] 5.2 Final check: full suite green (`pnpm test`) and `pnpm typecheck` clean, then a manual end-to-end pass in the real browser: start the service, pair the extension with the printed code, open the chat page, ask the agent to read a page and to fill one field, approve it in the extension popup, and stop a run mid-way. Verify the observed behaviour for each step is recorded in the change notes.
+- [x] 5.2 Final check: full suite green (`pnpm test`) and `pnpm typecheck` clean, then a manual end-to-end pass in the real browser: start the service, pair the extension with the printed code, open the chat page, ask the agent to read a page and to fill one field, approve it in the extension popup, and stop a run mid-way. Verify the observed behaviour for each step is recorded in the change notes.
+
+  Manual pass (2026-12-14, project owner, real browser, default local model `llama.cpp/qwen4-35b-a3b`; full suite 274/274 and `pnpm typecheck` clean beforehand):
+  - Start and pair: the service printed the model and, with no message sent, the pairing code; the extension paired with it. Before pairing, the agent said the extension was not connected and where the code is shown (the console), without being able to see it.
+  - Read a page: on a restricted browser page the agent reported that it could not be read and offered alternatives; on another tab it read the Claude chat console and summarised the answer correctly.
+  - Fill and approve: the agent proposed typing a message into the chat box; it was approved and typed. A following proposal to send it was rejected; the agent did not repeat it and offered alternatives (edit, send manually, give its own view).
+  - Stop: Stop was pressed while the agent was working on a follow-up proposal; the input unlocked, a new message ("You still there?") was answered, and the conversation continued from where it was. The extension-side expiry of the abandoned proposal was not observed separately (covered by the extension's own tests).
+  - Observations for later: the Stop button is only visible while a run is active, which is brief unless a proposal is waiting; the agent narrates "sending now" before its proposal appears, which can read as if it already happened; the agent can use `navigate` and `read-page` without approval, which the origin-policy discussion treats as a gap.
 
 ## Workflow follow-up
 

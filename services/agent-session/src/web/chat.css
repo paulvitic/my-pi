@@ -1,0 +1,27 @@
+:root { color-scheme: light dark; --accent: #2457c5; --border: #c9ced6; --bg: #f6f7f9; --user: #e4ecfb; --bot: #ffffff; --notice: #fff4d6; --error: #fde4e4; --text: #1d2128; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #16181d; --user: #223152; --bot: #20242b; --border: #3a404b; --notice: #4a3d14; --error: #4d2222; --text: #e8eaee; --accent: #7aa2f7; }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, sans-serif; }
+.chat { display: flex; flex-direction: column; height: 100%; max-width: 46rem; margin: 0 auto; padding: 0.75rem; gap: 0.5rem; }
+.chat-header { display: flex; align-items: center; justify-content: space-between; }
+.chat-header h1 { font-size: 1.15rem; margin: 0; }
+.messages { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 0.6rem; padding: 0.25rem 0; }
+.message { padding: 0.6rem 0.8rem; border: 1px solid var(--border); border-radius: 0.7rem; max-width: 88%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.message.user { align-self: flex-end; background: var(--user); }
+.message.assistant { align-self: flex-start; background: var(--bot); }
+.notice { padding: 0.5rem 0.75rem; border-radius: 0.5rem; border: 1px solid var(--border); }
+.notice[hidden] { display: none; }
+.approval { background: var(--notice); font-weight: 600; }
+.status { font-style: italic; }
+.error { background: var(--error); }
+.composer { display: flex; gap: 0.5rem; align-items: flex-end; }
+.composer textarea { flex: 1; resize: none; font: inherit; padding: 0.5rem; border: 1px solid var(--border); border-radius: 0.5rem; background: var(--bot); color: inherit; }
+.actions { display: flex; flex-direction: column; gap: 0.3rem; }
+button { font: inherit; padding: 0.5rem 0.9rem; border-radius: 0.5rem; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+button.secondary { background: transparent; color: var(--accent); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button[hidden] { display: none; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

@@ -1,0 +1,206 @@
+/**
+ * DOM glue for the chat page. All model and service text goes in through `textContent`,
+ * never as HTML: model output can echo untrusted web page content.
+ *
+ * `mount()` takes the document and `fetch` explicitly so tests can drive it without a browser.
+ */
+
+import {
+  APPROVAL_MESSAGE,
+  awaitingApproval,
+  createSseParser,
+  describeSendFailure,
+  initialState,
+  reduce,
+  statusLine,
+  type ClientAction,
+  type ChatEvent,
+  type ChatMessage,
+  type ChatState,
+} from './chat-core.ts';
+
+export interface MountOptions {
+  readonly fetch: typeof fetch;
+  /** Delay before re-opening the event stream after it drops. */
+  readonly retryMs?: number;
+}
+
+export interface Mounted {
+  getState(): ChatState;
+  /** Resolves once history has loaded and the event stream is open. */
+  readonly ready: Promise<void>;
+  stop(): void;
+}
+
+function byId<T extends HTMLElement>(doc: Document, id: string): T {
+  const el = doc.getElementById(id);
+  if (!el) throw new Error(`chat page is missing #${id}`);
+  return el as T;
+}
+
+export function mount(doc: Document, options: MountOptions): Mounted {
+  const doFetch = options.fetch;
+  const retryMs = options.retryMs ?? 1500;
+
+  const messagesEl = byId<HTMLElement>(doc, 'messages');
+  const approvalEl = byId<HTMLElement>(doc, 'approval');
+  const statusEl = byId<HTMLElement>(doc, 'status');
+  const errorEl = byId<HTMLElement>(doc, 'error');
+  const form = byId<HTMLFormElement>(doc, 'composer');
+  const input = byId<HTMLTextAreaElement>(doc, 'input');
+  const sendBtn = byId<HTMLButtonElement>(doc, 'send');
+  const stopBtn = byId<HTMLButtonElement>(doc, 'stop');
+  const newChatBtn = byId<HTMLButtonElement>(doc, 'new-chat');
+
+  let state = initialState();
+  let rendered: HTMLElement[] = [];
+  let closed = false;
+  let abort: AbortController | undefined;
+
+  function setText(el: HTMLElement, text: string | null): void {
+    if (text === null) {
+      el.hidden = true;
+      el.textContent = '';
+    } else {
+      el.hidden = false;
+      if (el.textContent !== text) el.textContent = text;
+    }
+  }
+
+  function renderMessages(messages: readonly ChatMessage[]): void {
+    if (messages.length < rendered.length) {
+      messagesEl.textContent = '';
+      rendered = [];
+    }
+    messages.forEach((m, i) => {
+      let el = rendered[i];
+      if (!el) {
+        el = doc.createElement('div');
+        messagesEl.appendChild(el);
+        rendered.push(el);
+      }
+      const cls = `message ${m.role}`;
+      if (el.className !== cls) el.className = cls;
+      if (el.textContent !== m.text) el.textContent = m.text;
+    });
+  }
+
+  function render(): void {
+    const nearBottom = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 80;
+    renderMessages(state.messages);
+    setText(approvalEl, awaitingApproval(state) ? APPROVAL_MESSAGE : null);
+    setText(statusEl, statusLine(state));
+    setText(errorEl, state.error);
+    input.disabled = state.running;
+    sendBtn.disabled = state.running;
+    stopBtn.hidden = !state.running;
+    newChatBtn.disabled = state.running;
+    if (nearBottom) messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  function dispatch(action: ChatEvent | ClientAction): void {
+    state = reduce(state, action);
+    render();
+  }
+
+  async function postJson(path: string, body: unknown): Promise<Response | undefined> {
+    try {
+      return await doFetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    } catch {
+      return undefined;
+    }
+  }
+
+  async function loadHistory(): Promise<void> {
+    try {
+      const res = await doFetch('/api/history');
+      if (!res.ok) return;
+      const data = (await res.json()) as { messages?: ChatMessage[]; running?: boolean };
+      dispatch({ type: 'history', messages: data.messages ?? [], running: data.running === true });
+    } catch {
+      // The stream loop will retry.
+    }
+  }
+
+  let markReady: () => void = () => {};
+  const ready = new Promise<void>((resolve) => {
+    markReady = resolve;
+  });
+
+  async function streamLoop(): Promise<void> {
+    let first = true;
+    while (!closed) {
+      abort = new AbortController();
+      try {
+        const res = await doFetch('/api/events', { signal: abort.signal });
+        if (res.ok && res.body) {
+          await loadHistory(); // catch up on anything missed before (re)connecting
+          if (first) {
+            first = false;
+            markReady();
+          }
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          const parser = createSseParser();
+          for (;;) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            for (const event of parser.push(decoder.decode(value, { stream: true }))) dispatch(event);
+          }
+        }
+      } catch {
+        // dropped or aborted; fall through to the retry wait
+      }
+      if (closed) break;
+      await new Promise((r) => setTimeout(r, retryMs));
+    }
+  }
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const text = input.value.trim();
+    if (!text || state.running) return;
+    input.value = '';
+    dispatch({ type: 'user-message', text });
+    void postJson('/api/messages', { message: text }).then((res) => {
+      if (!res || !res.ok) dispatch({ type: 'send-failed', message: describeSendFailure(res?.status) });
+    });
+  });
+
+  // Enter sends; Shift+Enter makes a new line.
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      form.requestSubmit();
+    }
+  });
+
+  stopBtn.addEventListener('click', () => {
+    void postJson('/api/stop', {});
+  });
+
+  newChatBtn.addEventListener('click', () => {
+    if (state.running) return;
+    void postJson('/api/reset', {}).then((res) => {
+      if (res?.ok) dispatch({ type: 'reset' });
+      else dispatch({ type: 'notice', message: describeSendFailure(res?.status) });
+    });
+  });
+
+  render();
+  void streamLoop();
+
+  return {
+    getState: () => state,
+    ready,
+    stop: () => {
+      closed = true;
+      abort?.abort();
+    },
+  };
+}
+
+// In a browser, start the page. Under Node (tests) there is no document, so nothing runs.
+if (typeof document !== 'undefined' && typeof window !== 'undefined') {
+  mount(document, { fetch: window.fetch.bind(window) });
+}

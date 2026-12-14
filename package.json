@@ -11,11 +11,14 @@
   ],
   "scripts": {
     "build": "pnpm -r run build",
-    "test": "node --test tests/**/*.test.js",
-    "test:watch": "node --test --watch tests/**/*.test.js",
+    "test": "node --test \"tests/**/*.test.js\" \"tests/**/*.test.ts\"",
+    "test:watch": "node --test --watch \"tests/**/*.test.js\" \"tests/**/*.test.ts\"",
     "start:server": "node services/connection-manager/index.js",
     "start:cli": "node services/connection-manager/cli.js",
     "start:mcp": "node services/connection-manager/mcp-stdio.js",
+    "start:agent": "pnpm --filter @my-pi/agent-session start",
+    "smoke:agent": "pnpm --filter @my-pi/agent-session smoke",
+    "typecheck": "tsc -p tsconfig.json && tsc -p services/agent-session/tsconfig.web-check.json",
     "dev": "pnpm -r run dev",
     "dev:server": "cd services/connection-manager && pnpm run dev",
     "kill:port": "lsof -ti:8765 | xargs kill -9 2>/dev/null || true",
@@ -23,7 +26,13 @@
     "clean": "pnpm -r run clean"
   },
   "devDependencies": {
-    "jsdom": "^31.3.0"
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^22.20.8",
+    "jsdom": "^31.3.0",
+    "typescript": "^7.0.2"
   },
-  "packageManager": "pnpm@9.0.0"
+  "packageManager": "pnpm@9.0.0",
+  "engines": {
+    "node": ">=22.18"
+  }
 }

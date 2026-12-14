@@ -11,7 +11,7 @@ sources:
     author: human:paul
     last_modified: 2026-12-13T00:00:00Z
   - id: change
-    resource: ../../openspec/changes/add-agent-session-service/design.md
+    resource: ../../openspec/changes/archive/2026-12-14-add-agent-session-service/design.md
     title: add-agent-session-service design (D12, TypeScript baseline)
 ---
 
@@ -19,8 +19,9 @@ sources:
 
 ## Status
 
-✅ Accepted (2026-12-13). Recorded by the `add-agent-session-service` change, which
-introduces the first TypeScript code.
+✅ Accepted (2026-12-13). **Implemented** by the `add-agent-session-service` change, which
+introduced the first TypeScript code (`services/agent-session/`), the shared compiler
+configuration and the `pnpm typecheck` script.
 
 ## Context
 

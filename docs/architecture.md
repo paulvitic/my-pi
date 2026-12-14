@@ -9,8 +9,8 @@ status: stable
 
 > **Status:** Describes the current POC plus forward-looking direction.
 >
-> Only the Connection Manager and Browser Extension exist today. Session Management,
-> Knowledge MCP and Session Management are named in
+> Only the Connection Manager, the Browser Extension and a single-user Agent Session Service
+> exist today. Multi-user Session Management (identity) and the Knowledge MCP are named in
 > [proposal.md](../openspec/changes/archive/2026-12-13-project-restructure-and-documentation/proposal.md)
 > as future concerns but have no design, spec, or implementation. Nothing in the "Future"
 > sections is committed work — treat them as placeholders that a later OpenSpec change
@@ -86,9 +86,30 @@ An AI agent platform composed of specialized services that work together to prov
 
 **Technology:** Chrome Extension Manifest V3, vanilla JavaScript
 
+### 2b. Agent Session Service (`services/agent-session/`)
+
+**Purpose:** Host an agent conversation on the Pi SDK and give a person a chat page to talk to it.
+See the [runbook](/agent-session-service.md).
+
+**Responsibilities:**
+- Run one in-memory conversation for one hard-coded user, on the model already configured for Pi
+- Give the agent only the browser-control tools (no shell or file tools) and a service-defined prompt
+- Serve a local HTTP/SSE API and a chat page, protected against requests from other web pages
+- Start the Connection Manager's MCP server as a child process of each conversation and print its
+  pairing code on the console
+
+**Current Status:** ✅ Implemented (single user, local only; no login, queue, provider keys or
+remote access). Each conversation starts its own Connection Manager process, so the pairing code
+changes per conversation; an always-on, session-scoped connection manager is a recorded design
+direction, not built.
+
+**Technology:** TypeScript on Node.js (native type stripping), Pi SDK, `node:http`; chat page in
+TypeScript compiled with `tsc` only.
+
 ### 3. Session Management Service (Future)
 
-**Purpose:** Manage user sessions and authentication state across services.
+**Purpose:** Manage user sessions and authentication state across services (identity and
+multi-user concerns; the single-user conversation host above does not cover these).
 
 **Responsibilities:**
 - User identity and authentication
@@ -224,10 +245,11 @@ as a non-goal.
 ## Technology Stack
 
 ### Current
-- **Runtime:** Node.js 22+
+- **Runtime:** Node.js 22.18+ (native TypeScript type stripping)
 - **Package manager:** pnpm 9+
-- **Language:** JavaScript (ES modules)
-- **Testing:** Node.js built-in test runner
+- **Language:** TypeScript for new code, JavaScript for the existing code, which migrates incrementally
+  ([ADR 004](/decisions/004-typescript-as-project-language.md)); ES modules throughout
+- **Testing:** Node.js built-in test runner; jsdom for page tests; `pnpm typecheck` for TypeScript
 - **Browser extension:** Chrome Manifest V3
 
 ### Planned (direction only)

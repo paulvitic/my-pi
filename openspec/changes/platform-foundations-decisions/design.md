@@ -63,7 +63,7 @@ Nothing in the platform may assume a single user. The connection manager routes 
 
 ### D7: Extension pairing via the web app — Proposed, pending spike S2
 
-After login, the web app hands the extension its token using the extension's `externally_connectable` channel, restricted to the app's origin. This replaces the hand-copied code and the previously deferred emailed-token idea. The extension's server URL becomes configurable. Distribution to non-technical users (an unlisted store listing, given the extension's broad permissions and the review that implies) is an open item.
+After login, the web app hands the extension its token using the extension's `externally_connectable` channel, restricted to the app's origin. This replaces the hand-copied code and the previously deferred emailed-token idea. The token it hands over is the one-time pairing code of a browser-control session (D11). The extension's server URL becomes configurable. Distribution to non-technical users (an unlisted store listing, given the extension's broad permissions and the review that implies) is an open item.
 
 ### D8: Inference routing — Accepted (shape); Proposed (scheduling)
 
@@ -73,9 +73,26 @@ Each user has a provider setting: the local model, or Anthropic with the user's 
 
 User-supplied API keys are the most sensitive secret the platform would hold: encrypted at rest, never returned to the browser after entry, never logged, never placed in model context or the audit log; entered only over HTTPS. Alternative to evaluate: keep the key in the user's browser and send it per request so the server holds it only in memory. Each conversation states which provider it uses, because page content leaves the house on the Anthropic path. An optional policy can restrict banking and tax sites to the local model. A per-user spend cap and visible cost counter are required because read-page output is large and agent loops repeat it. API keys, not consumer subscription logins, are the supported path.
 
+### D11: Always-on connection manager with browser-control sessions — Proposed
+
+*Origin:* raised by the project owner while using the first agent session service, where each conversation starts its own connection-manager process (spawned over stdio by the agent's MCP client), so the pairing code changes with every conversation and nothing can be shared between users. The current setup is the single-session special case of this design.
+
+The connection manager runs as its own long-lived service. A **browser-control session** is an explicit object: it belongs to one authenticated user, is requested when that user (and their agent conversation) needs browser control, and gets its own **one-time, short-lived pairing code**. Pairing an extension with the code binds that extension's connection to the session.
+
+- **Routing, not one shared socket.** Each extension keeps its own WebSocket; the server holds a registry mapping session to extension connection. The agent side reaches the same sessions over MCP on streamable HTTP, with a session-scoped bearer token, instead of a stdio child per conversation. Commands, proposals, results, the pending-proposal limit, timeouts and the audit log are all per session and per user.
+- **Session lifetime is separate from conversation lifetime.** A user may keep one browser session across several chats; a session ends on explicit close, idle timeout, or disconnect. This removes the per-conversation code churn.
+- **The pairing code reaches the user through the app, not through the model.** If the agent simply replied with the code, a page the agent reads could cause it to be relayed to someone else. Anyone who pairs their own extension to a session sees the agent's proposals and can feed it false page content, so the code is shown by the user's own web app (or handed to the extension by it, D7); the agent only learns whether the session is pending or paired.
+- **Trust boundary unchanged.** The server never approves anything; approval stays in the extension. The code proves possession only, so the session's user identity (D5) is what ties an extension to a person.
+- **Exposure.** Because it listens beyond loopback, it needs TLS and identity from the first version (D1, D2).
+- **Protocol impact.** The extension protocol (pair, command, propose, result) stays largely as it is with a session scope added; the MCP tools stay, moving transport from stdio to HTTP. This is the HTTP transport previously deferred in the browser-control and agent-session work.
+
+*ADR 003:* this is the situation its reopen triggers describe (concurrent clients, per-agent isolation). The "convert the connection manager into the MCP service rather than wrapping it" decision still holds — the MCP surface stays inside the connection manager, now over HTTP — and the reconsideration is recorded in the ADR 003 addendum (task 2.2).
+
+*Alternatives considered:* one shared pairing code for all users (rejected: no isolation); keeping a stdio child per conversation (rejected for multi-user: no sharing, churn, one fixed extension port); a separate proxy service in front (rejected, as in ADR 003: an extra hop and duplicated semantics with no benefit here).
+
 ### D10: Order of work — Proposed
 
-Decisions and spikes first, then a thin walking skeleton: a Pi-SDK session service for one user with a long-lived connection manager over HTTP MCP; then a minimal web chat with login and "connect my browser"; then a per-user knowledge service when a concrete flow needs it. Small browser-control improvements continue in parallel. The parked popup change waits for the decision on where approvals are shown (popup, chat, or both).
+Decisions and spikes first, then a thin walking skeleton: a Pi-SDK session service for one user with a long-lived connection manager over HTTP MCP; then a minimal web chat with login and "connect my browser"; the connection-manager redesign of D11 (its own change, after the session service has settled the client side); then a per-user knowledge service when a concrete flow needs it. Small browser-control improvements continue in parallel. The parked popup change waits for the decision on where approvals are shown (popup, chat, or both).
 
 ## Spikes
 
@@ -94,6 +111,7 @@ Decisions and spikes first, then a thin walking skeleton: a Pi-SDK session servi
 - **[Holding user API keys is a liability]** → minimise storage, evaluate browser-held keys, never log, never in context.
 - **[Local model too slow for several users]** → queueing, a smaller or mixture-of-experts model for agent loops, or routing heavier users to the Anthropic path.
 - **[Remote phase weakens the local-privacy story]** → recorded in D3 and surfaced to users per conversation (D9).
+- **[Redesigning the connection manager too early]** → D11 is recorded as a decision and a direction only; the current single-session service is kept until the session service and web chat show what the client side needs.
 - **[Scope creep into building the services]** → non-goal; this change only records decisions and spikes.
 
 ## Open Questions
@@ -101,3 +119,4 @@ Decisions and spikes first, then a thin walking skeleton: a Pi-SDK session servi
 - Co-host or split (D4) — after S4.
 - Whether the graph database separates users by database or partition — knowledge-service design.
 - Extension distribution route — before any family member is onboarded.
+- Browser-control sessions (D11): whether a session is strictly one extension to one conversation (proposed: yes, since one tab cannot take parallel commands) or can be shared; session idle timeout and pairing-code lifetime; whether the code is typed, scanned, or handed over by the app; how the session token reaches the agent's MCP client. All can be settled in the connection-manager redesign change.

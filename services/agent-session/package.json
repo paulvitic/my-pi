@@ -1,0 +1,19 @@
+{
+  "name": "@my-pi/agent-session",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Hosts an agent conversation (Pi SDK) with a local chat API and page",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.web.json && node src/build-static.ts",
+    "start": "pnpm run build && node src/index.ts",
+    "typecheck": "tsc -p ../../tsconfig.json && tsc -p tsconfig.web-check.json",
+    "smoke": "node src/smoke.ts"
+  },
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.10.0"
+  }
+}

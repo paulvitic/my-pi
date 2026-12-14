@@ -9,9 +9,9 @@ status: stable
 
 > **Status:** Describes the current POC plus forward-looking direction.
 >
-> Only the Connection Manager and Browser Extension exist today. Session Management,
-> Knowledge MCP and Session Management are named in
-> [proposal.md](../openspec/changes/project-restructure-and-documentation/proposal.md)
+> Only the Connection Manager, the Browser Extension and a single-user Agent Session Service
+> exist today. Multi-user Session Management (identity) and the Knowledge MCP are named in
+> [proposal.md](../openspec/changes/archive/2026-12-13-project-restructure-and-documentation/proposal.md)
 > as future concerns but have no design, spec, or implementation. Nothing in the "Future"
 > sections is committed work — treat them as placeholders that a later OpenSpec change
 > must decide, not as a roadmap.
@@ -76,10 +76,9 @@ An AI agent platform composed of specialized services that work together to prov
 **Responsibilities:**
 - Connect to Connection Manager via WebSocket
 - Execute commands in active browser tab:
-  - `navigate`: Navigate to URL
-  - `read-field`: Read field value by selector
-  - `write-field`: Write value to field by selector
-- Enforce client-side safety controls
+  - Direct: `navigate`, `read-field`, `read-page` (visible text + numbered interactive elements)
+  - Approved proposals only: `write-field`, `select-option`, `set-checkbox`, `click`, `submit`
+- Enforce client-side safety controls (page mutations refused unless user-approved)
 - Detect challenges (CAPTCHA/OTP) and notify user
 - Handle service worker lifecycle (Chrome MV3)
 
@@ -87,9 +86,30 @@ An AI agent platform composed of specialized services that work together to prov
 
 **Technology:** Chrome Extension Manifest V3, vanilla JavaScript
 
+### 2b. Agent Session Service (`services/agent-session/`)
+
+**Purpose:** Host an agent conversation on the Pi SDK and give a person a chat page to talk to it.
+See the [runbook](/agent-session-service.md).
+
+**Responsibilities:**
+- Run one in-memory conversation for one hard-coded user, on the model already configured for Pi
+- Give the agent only the browser-control tools (no shell or file tools) and a service-defined prompt
+- Serve a local HTTP/SSE API and a chat page, protected against requests from other web pages
+- Start the Connection Manager's MCP server as a child process of each conversation and print its
+  pairing code on the console
+
+**Current Status:** ✅ Implemented (single user, local only; no login, queue, provider keys or
+remote access). Each conversation starts its own Connection Manager process, so the pairing code
+changes per conversation; an always-on, session-scoped connection manager is a recorded design
+direction, not built.
+
+**Technology:** TypeScript on Node.js (native type stripping), Pi SDK, `node:http`; chat page in
+TypeScript compiled with `tsc` only.
+
 ### 3. Session Management Service (Future)
 
-**Purpose:** Manage user sessions and authentication state across services.
+**Purpose:** Manage user sessions and authentication state across services (identity and
+multi-user concerns; the single-user conversation host above does not cover these).
 
 **Responsibilities:**
 - User identity and authentication
@@ -115,21 +135,21 @@ An AI agent platform composed of specialized services that work together to prov
 
 **Technology:** Node.js + Neo4j, MCP protocol
 
-### 5. MCP Agent Surface (Future — inside Connection Manager)
+### 5. MCP Agent Surface (inside Connection Manager)
 
 **Purpose:** Let AI agents drive the browser through MCP tool calls.
 
 This is **not a separate service**. Per [ADR 003](/decisions/003-browser-control-evolution.md),
-the MCP surface will be added to `services/connection-manager/` itself rather than built as
-a proxying wrapper. One process will hold the outbound WebSocket connection to the
-extension and the inbound MCP surface for agents.
+the MCP surface lives in `services/connection-manager/`: one process hosts the WebSocket server
+the extension pairs with and the MCP tools on stdio, and the tools call the same
+`dispatchCommand` / `proposeCommand` the CLI uses.
 
-**Responsibilities (added to the existing service):**
-- Expose browser control capabilities as MCP tools
-- Handle approval workflows for sensitive actions
-- Provide context to agents about browser state
+**Tools:** `status`, `navigate`, `read-page` (direct); `propose-write-field`, `propose-select`,
+`propose-click`, `propose-submit` (wait for the user's decision in the extension popup).
+Contract: the `agent-mcp-interface` capability spec.
 
-**Status:** 📋 Not started. No MCP layer is built yet; this change did not add one.
+**Status:** ✅ Implemented (stdio transport). HTTP transport and auto-approval policies are
+not built. How to run it: [Browser Control](/browser-control.md).
 
 Earlier documentation described a fifth service, `services/browser-control-mcp/`. That
 plan was superseded — see the reversal note in ADR 003.
@@ -159,37 +179,39 @@ plan was superseded — see the reversal note in ADR 003.
 ### Command Execution Flow
 
 Per [ADR 003](/decisions/003-browser-control-evolution.md), the MCP surface lives inside the
-Connection Manager, so there is no proxy hop. Steps 1–2 and 7 are not built yet; steps 3–6
-are today's shipped path over raw WebSocket frames.
+Connection Manager, so there is no proxy hop.
 
-1. **AI Agent** decides on action (e.g., "navigate to example.com") — *future*
-2. **Agent-facing MCP surface** inside Connection Manager receives the tool call — *future*
-3. Command dispatched over the service's WebSocket connection to the paired extension
-4. **Extension** executes command in active tab
-5. **Extension** returns result over the same connection
-6. **Connection Manager** resolves the correlated pending command
-7. Result returned to the **AI Agent** as an MCP tool response — *future*
+1. **AI Agent** decides on an action and calls an MCP tool
+2. **MCP surface** inside Connection Manager translates it to `dispatchCommand` (reads) or
+   `proposeCommand` (changes)
+3. Message goes over the service's WebSocket connection to the paired extension
+4. **Extension** executes (reads) or holds for approval (changes) in the bridged tab
+5. **Extension** returns the result over the same connection
+6. **Connection Manager** resolves the correlated pending command or proposal
+7. Result returned to the **AI Agent** as an MCP tool response
 
-### Approval Flow (for sensitive actions)
+### Approval Flow (every page mutation)
 
-1. Agent (or current CLI/test caller) requests a sensitive action (e.g., form submission)
-2. **Connection Manager** creates a proposal with a description
-3. Proposal travels to the **Extension**, which surfaces it to the **User**
-4. **User** approves or rejects in the extension popup
+1. Agent (or the CLI/test caller) proposes an entry, selection, click or submit
+2. **Connection Manager** creates a proposal with a description and records it in the audit log
+3. Proposal travels to the **Extension**, which shows the user the target and value or link
+   destination it derived itself
+4. **User** accepts or rejects in the extension popup (or it expires)
 5. Decision flows back along the same path
-6. If approved the command executes; if rejected an error is returned
+6. If accepted the action executes and its outcome is returned; if rejected or expired,
+   nothing changes and the agent is told so
 
 ## Safety Architecture
 
 ### Dual-Layer Safety Controls
 
 **Server-Side (Connection Manager):**
-- Refuses submit-like commands at protocol level
+- Refuses direct page mutations and unknown submit-like commands; mutations must be proposals
 - Validates command structure before dispatch
 - Logs all commands and outcomes
 
 **Client-Side (Browser Extension):**
-- Refuses submit-like commands independently
+- Refuses direct page mutations independently (`approval-required`)
 - Detects challenges (CAPTCHA/OTP) and pauses execution
 - Clears sensitive data on disconnect
 - No persistent storage of credentials or tokens
@@ -223,10 +245,11 @@ as a non-goal.
 ## Technology Stack
 
 ### Current
-- **Runtime:** Node.js 22+
+- **Runtime:** Node.js 22.18+ (native TypeScript type stripping)
 - **Package manager:** pnpm 9+
-- **Language:** JavaScript (ES modules)
-- **Testing:** Node.js built-in test runner
+- **Language:** TypeScript for new code, JavaScript for the existing code, which migrates incrementally
+  ([ADR 004](/decisions/004-typescript-as-project-language.md)); ES modules throughout
+- **Testing:** Node.js built-in test runner; jsdom for page tests; `pnpm typecheck` for TypeScript
 - **Browser extension:** Chrome Manifest V3
 
 ### Planned (direction only)
@@ -249,7 +272,7 @@ No containerization, orchestration, or queueing technology has been selected.
 
 - [Database Strategy](/database-strategy.md) - Data persistence decisions
 - [Auth Model](/auth-model.md) - Identity and authentication approach
-- [Browser Control POC](/browser-control.md) - Detailed POC documentation
+- [Browser Control](/browser-control.md) - Detailed POC documentation
 - [ADRs](decisions/) - Architecture decision records
 
 ---

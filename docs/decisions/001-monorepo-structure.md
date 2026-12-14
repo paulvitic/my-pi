@@ -8,7 +8,7 @@ status: stable
 # ADR 001: Monorepo Structure with pnpm Workspaces
 
 > **Provenance:** The decision, directory layout, and the pnpm-workspace choice are taken
-> from [design.md §1](../../openspec/changes/project-restructure-and-documentation/design.md).
+> from [design.md §1](../../openspec/changes/archive/2026-12-13-project-restructure-and-documentation/design.md).
 > Analysis below that section marked *(supplementary)* was added during documentation and
 > was not part of the recorded decision.
 

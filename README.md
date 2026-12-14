@@ -132,19 +132,20 @@ node --test tests/server-dispatch.test.js
 ### Building
 
 ```bash
-# Build all packages (future: TypeScript compilation, bundling)
+# Build all packages (the agent session service compiles its chat page with tsc)
 pnpm build
 
-# Type checking (when TypeScript is added)
+# Type checking (TypeScript service, chat page and TypeScript tests)
 pnpm typecheck
 ```
 
 ### Code Style
 
-This project uses standard JavaScript with Node.js. When TypeScript is introduced:
+New code is TypeScript (see [ADR 004](docs/decisions/004-typescript-as-project-language.md));
+existing JavaScript migrates incrementally. Node 22.18+ runs `.ts` files directly (type stripping),
+so there is no build step for Node code; `pnpm typecheck` does the checking.
 - Shared compiler options in `tsconfig.base.json`
-- Each package extends base config
-- Strict mode enabled
+- Strict mode, and erasable-only syntax (no enums, namespaces or parameter properties)
 
 ## Safety Features
 
@@ -177,6 +178,8 @@ the `okf-knowledge` skill:
 - ✅ Monorepo restructure with pnpm workspaces
 - ✅ Browser control POC migrated to new structure
 - ✅ Documentation consolidated and architecture documented
+- ✅ Browser control MCP surface with approval-gated page changes
+- ✅ Agent session service: single-user chat on the Pi SDK with the browser tools (`pnpm start:agent`)
 
 ### Phase 2: Session Management (Next)
 - [ ] User authentication via external IdP

@@ -1,6 +1,29 @@
 # Vault Update Log
 
+## 2026-12-14
+
+* **Update**: Archive-time sync for `add-agent-session-service`. Added the Agent Session Service to
+  [architecture](/architecture.md) (implemented, single user; Session Management stays future) and
+  updated its technology stack for TypeScript; added two known gaps to
+  [browser-control](/browser-control.md) (navigation without approval, one server at a time on port
+  8765) and a pointer to the service; marked [ADR 004](/decisions/004-typescript-as-project-language.md)
+  implemented and repointed its source to the archived change.
+
 ## 2026-12-13
+
+* **Creation**: Added [Agent Session Service](/agent-session-service.md), a runbook for the local
+  chat service built on the Pi SDK (how to run it, configuration, safety properties, known
+  pairing-code limitation).
+* **Creation**: Added [ADR 004](/decisions/004-typescript-as-project-language.md), recording
+  TypeScript as the project language (native type stripping, separate type check, incremental
+  migration of existing JavaScript).
+* **Update**: Archive-time sync for `add-browser-control-mcp-surface`. Rewrote
+  [browser-control](/browser-control.md) (approval-first model, read-page, MCP surface, known
+  gaps; dropped the stale 87-test and "connects automatically" claims). Updated
+  [architecture](/architecture.md) (MCP surface now built, approval flow, dual-layer safety),
+  [auth-model](/auth-model.md) (pairing code file, mutation approval) and added an
+  implementation note to [ADR 003](/decisions/003-browser-control-evolution.md). Also repointed
+  source links that still targeted the pre-archive path of `project-restructure-and-documentation`.
 
 * **Update**: Added a "Running as an MCP Server" runbook section to
   [browser-control](/browser-control.md) (Pi wiring, stderr pairing code, tool overview).

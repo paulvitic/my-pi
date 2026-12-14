@@ -1,0 +1,498 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { SessionHost, canonicalToolName, friendlyError, isApprovalTool } from '../services/agent-session/src/session-host.ts';
+import type { AgentSessionLike, RawSessionEvent, ServiceEvent } from '../services/agent-session/src/types.ts';
+
+/** A scriptable fake of a Pi session. */
+class FakeSession implements AgentSessionLike {
+  readonly listeners = new Set<(e: RawSessionEvent) => void>();
+  readonly messages: unknown[] = [];
+  disposed = false;
+  abortCalls = 0;
+  script: (text: string, s: FakeSession) => Promise<void> = async () => {};
+  private release: (() => void) | undefined;
+
+  emit(event: RawSessionEvent): void {
+    for (const l of [...this.listeners]) l(event);
+  }
+  delta(delta: string): void {
+    this.emit({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta } });
+  }
+  /** Blocks the run until `finish()` or `abort()`. */
+  hold(): Promise<void> {
+    return new Promise<void>((resolve) => {
+      this.release = resolve;
+    });
+  }
+  finish(): void {
+    this.release?.();
+  }
+  async prompt(text: string): Promise<void> {
+    this.messages.push({ role: 'user', content: text });
+    await this.script(text, this);
+  }
+  async abort(): Promise<void> {
+    this.abortCalls++;
+    this.release?.();
+  }
+  subscribe(l: (e: RawSessionEvent) => void): () => void {
+    this.listeners.add(l);
+    return () => {
+      this.listeners.delete(l);
+    };
+  }
+  dispose(): void {
+    this.disposed = true;
+  }
+}
+
+function setup(script?: FakeSession['script']) {
+  const sessions: FakeSession[] = [];
+  const host = new SessionHost(async () => {
+    const s = new FakeSession();
+    if (script) s.script = script;
+    sessions.push(s);
+    return s;
+  });
+  const events: ServiceEvent[] = [];
+  host.subscribe((e) => events.push(e));
+  return { host, sessions, events };
+}
+const types = (events: ServiceEvent[]): string[] => events.map((e) => e.type);
+
+test('text-only run: run-start, text deltas, run-end', async () => {
+  const { host, events } = setup(async (_t, s) => {
+    s.delta('Hel');
+    s.delta('lo');
+    s.messages.push({ role: 'assistant', content: [{ type: 'text', text: 'Hello' }] });
+  });
+  assert.deepEqual(host.send('hi'), { ok: true });
+  await host.whenIdle();
+  assert.deepEqual(events, [
+    { type: 'run-start' },
+    { type: 'text-delta', delta: 'Hel' },
+    { type: 'text-delta', delta: 'lo' },
+    { type: 'run-end', aborted: false },
+  ]);
+  assert.equal(host.state, 'idle');
+});
+
+test('browser tool call: tool-start precedes and tool-end follows; propose tools are marked as awaiting approval', async () => {
+  const { host, events } = setup(async (_t, s) => {
+    s.emit({ type: 'tool_execution_start', toolCallId: 'c1', toolName: 'mcp__browser-control__read-page', args: { secret: 'x' } });
+    s.emit({ type: 'tool_execution_end', toolCallId: 'c1', toolName: 'mcp__browser-control__read-page', result: { page: 'PRIVATE' }, isError: false });
+    s.emit({ type: 'tool_execution_start', toolCallId: 'c2', toolName: 'mcp__browser-control__propose-write-field', args: { value: 'hunter2' } });
+    s.emit({ type: 'tool_execution_end', toolCallId: 'c2', toolName: 'mcp__browser-control__propose-write-field', result: 'rejected', isError: true });
+  });
+  host.send('go');
+  await host.whenIdle();
+  assert.deepEqual(events.filter((e) => e.type.startsWith('tool')), [
+    { type: 'tool-start', id: 'c1', name: 'mcp__browser-control__read-page', approval: false },
+    { type: 'tool-end', id: 'c1', name: 'mcp__browser-control__read-page', ok: true },
+    { type: 'tool-start', id: 'c2', name: 'mcp__browser-control__propose-write-field', approval: true },
+    { type: 'tool-end', id: 'c2', name: 'mcp__browser-control__propose-write-field', ok: false },
+  ]);
+});
+
+test('tool events never carry arguments or results', async () => {
+  const { host, events } = setup(async (_t, s) => {
+    s.emit({ type: 'tool_execution_start', toolCallId: 'c1', toolName: 'mcp__browser-control__propose-write-field', args: { value: 'hunter2' } });
+    s.emit({ type: 'tool_execution_end', toolCallId: 'c1', toolName: 'mcp__browser-control__propose-write-field', result: 'PRIVATE-PAGE-TEXT', isError: false });
+  });
+  host.send('go');
+  await host.whenIdle();
+  const wire = JSON.stringify(events);
+  assert.ok(!wire.includes('hunter2'));
+  assert.ok(!wire.includes('PRIVATE-PAGE-TEXT'));
+  for (const e of events.filter((x) => x.type.startsWith('tool'))) {
+    assert.deepEqual(Object.keys(e).sort(), e.type === 'tool-start' ? ['approval', 'id', 'name', 'type'] : ['id', 'name', 'ok', 'type']);
+  }
+});
+
+test('isApprovalTool recognises only browser-control propose tools, in either spelling', () => {
+  assert.equal(isApprovalTool('mcp__browser-control__propose-click'), true);
+  assert.equal(isApprovalTool('mcp__browser_control__propose_click'), true, 'the spelling Pi really uses');
+  assert.equal(isApprovalTool('mcp__browser_control__propose_write_field'), true);
+  assert.equal(isApprovalTool('mcp__browser-control__read-page'), false);
+  assert.equal(isApprovalTool('mcp__browser_control__read_page'), false);
+  assert.equal(isApprovalTool('mcp__other__propose-click'), false);
+  assert.equal(isApprovalTool('propose-click'), false);
+});
+
+test('canonicalToolName normalises the underscore spelling and leaves other names alone', () => {
+  assert.equal(canonicalToolName('mcp__browser_control__read_page'), 'mcp__browser-control__read-page');
+  assert.equal(canonicalToolName('mcp__browser-control__read-page'), 'mcp__browser-control__read-page');
+  assert.equal(canonicalToolName('bash'), 'bash');
+  assert.equal(canonicalToolName('mcp__only'), 'mcp__only');
+});
+
+test('a degraded session (browser tools did not start) tells the user once, then still answers', async () => {
+  const session = new FakeSession();
+  session.script = async (_t, s) => s.delta('plain answer');
+  Object.defineProperty(session, 'warning', { value: 'The browser tools could not be started.' });
+  const host = new SessionHost(async () => session);
+  const events: ServiceEvent[] = [];
+  host.subscribe((e) => events.push(e));
+  host.send('hi');
+  await host.whenIdle();
+  assert.deepEqual(types(events), ['run-start', 'error', 'text-delta', 'run-end']);
+  assert.equal((events[1] as { message: string }).message, 'The browser tools could not be started.');
+  events.length = 0;
+  host.send('again');
+  await host.whenIdle();
+  assert.ok(!types(events).includes('error'), 'warned once per conversation');
+});
+
+test('a message while a run is active is rejected as busy and does not disturb the run', async () => {
+  const { host, sessions, events } = setup(async (_t, s) => {
+    s.delta('a');
+    await s.hold();
+    s.delta('b');
+  });
+  assert.deepEqual(host.send('first'), { ok: true });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(host.state, 'running');
+  assert.deepEqual(host.send('second'), { ok: false, reason: 'busy' });
+  sessions[0]!.finish();
+  await host.whenIdle();
+  assert.deepEqual(events.filter((e) => e.type === 'text-delta').map((e) => (e as { delta: string }).delta), ['a', 'b']);
+  assert.equal(sessions[0]!.messages.filter((m) => (m as { role: string }).role === 'user').length, 1);
+});
+
+test('empty and whitespace-only messages are rejected without starting a run', () => {
+  const { host, events } = setup();
+  assert.deepEqual(host.send(''), { ok: false, reason: 'empty' });
+  assert.deepEqual(host.send('   \n'), { ok: false, reason: 'empty' });
+  assert.equal(events.length, 0);
+  assert.equal(host.state, 'idle');
+});
+
+test('stop aborts the active run: run-end reports aborted, and the conversation is usable afterwards', async () => {
+  const { host, sessions, events } = setup(async (_t, s) => {
+    await s.hold();
+  });
+  host.send('long task');
+  await new Promise((r) => setImmediate(r));
+  assert.equal(await host.stop(), 'stopped');
+  await host.whenIdle();
+  assert.deepEqual(events.at(-1), { type: 'run-end', aborted: true });
+  assert.ok(!types(events).includes('error'));
+  assert.equal(sessions[0]!.abortCalls, 1);
+  // usable again, same session
+  sessions[0]!.script = async (_t, s) => s.delta('ok');
+  assert.deepEqual(host.send('again'), { ok: true });
+  await host.whenIdle();
+  assert.equal(sessions.length, 1);
+  assert.deepEqual(events.at(-1), { type: 'run-end', aborted: false });
+});
+
+test('stop when idle does nothing', async () => {
+  const { host } = setup();
+  assert.equal(await host.stop(), 'idle');
+});
+
+test('reset clears the conversation only when idle; it rejects while running', async () => {
+  const { host, sessions } = setup(async (text, s) => {
+    if (text !== 'hello') return; // the post-reset message answers immediately
+    s.messages.push({ role: 'assistant', content: [{ type: 'text', text: 'hi there' }] });
+    await s.hold();
+  });
+  host.send('hello');
+  await new Promise((r) => setImmediate(r));
+  assert.equal(host.reset(), 'busy');
+  assert.equal(sessions[0]!.disposed, false);
+  sessions[0]!.finish();
+  await host.whenIdle();
+  assert.equal(host.history().length, 2);
+  assert.equal(host.reset(), 'ok');
+  assert.equal(sessions[0]!.disposed, true);
+  assert.deepEqual(host.history(), []);
+  // next message starts a fresh session with no prior context
+  host.send('new topic');
+  await host.whenIdle();
+  assert.equal(sessions.length, 2);
+  assert.deepEqual(sessions[1]!.messages, [{ role: 'user', content: 'new topic' }]);
+});
+
+test('a new session is not created until the previous one has finished shutting down', async () => {
+  const order: string[] = [];
+  let releaseShutdown: () => void = () => {};
+  let n = 0;
+  const host = new SessionHost(async () => {
+    n++;
+    order.push(`create-${n}`);
+    const s = new FakeSession();
+    s.script = async (_t, ss) => ss.delta('x');
+    if (n === 1) {
+      s.dispose = (): Promise<void> => new Promise<void>((resolve) => {
+        order.push('dispose-1-started');
+        releaseShutdown = () => { order.push('dispose-1-finished'); resolve(); };
+      });
+    }
+    return s;
+  });
+  host.send('a');
+  await host.whenIdle();
+  assert.equal(host.reset(), 'ok');
+  host.send('b');
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual(order, ['create-1', 'dispose-1-started'], 'second session waits for the first to finish shutting down');
+  releaseShutdown();
+  await host.whenIdle();
+  assert.deepEqual(order, ['create-1', 'dispose-1-started', 'dispose-1-finished', 'create-2']);
+});
+
+test('history is user and assistant text only, in order', async () => {
+  const { host } = setup(async (text, s) => {
+    s.messages.push({ role: 'assistant', content: [
+      { type: 'thinking', thinking: 'secret reasoning' },
+      { type: 'toolCall', name: 'mcp__browser-control__read-page', arguments: { token: 'abc' } },
+    ] });
+    s.messages.push({ role: 'toolResult', content: [{ type: 'text', text: 'PRIVATE PAGE TEXT' }] });
+    s.messages.push({ role: 'assistant', content: [{ type: 'text', text: `You said ${text}` }, { type: 'text', text: '!' }] });
+  });
+  host.send('hello');
+  await host.whenIdle();
+  assert.deepEqual(host.history(), [
+    { role: 'user', text: 'hello' },
+    { role: 'assistant', text: 'You said hello!' },
+  ]);
+  assert.ok(!JSON.stringify(host.history()).includes('PRIVATE'));
+});
+
+test('history supports user messages given as text parts', async () => {
+  const { host, sessions } = setup();
+  host.send('x');
+  await host.whenIdle();
+  sessions[0]!.messages.push({ role: 'user', content: [{ type: 'text', text: 'part one ' }, { type: 'text', text: 'two' }] });
+  assert.deepEqual(host.history().at(-1), { role: 'user', text: 'part one two' });
+});
+
+test('an error thrown by the model becomes an error event, run-end, and a usable host', async () => {
+  let fail = true;
+  const { host, events } = setup(async (_t, s) => {
+    if (fail) throw new Error('fetch failed: ECONNREFUSED 10.0.0.1:8081');
+    s.delta('fine');
+  });
+  host.send('hi');
+  await host.whenIdle();
+  const err = events.find((e) => e.type === 'error') as { message: string };
+  assert.match(err.message, /could not be reached/);
+  assert.ok(!err.message.includes('10.0.0.1'), 'no internals in the message');
+  assert.deepEqual(events.at(-1), { type: 'run-end', aborted: false });
+  assert.equal(host.state, 'idle');
+  fail = false;
+  events.length = 0;
+  host.send('again');
+  await host.whenIdle();
+  assert.ok(types(events).includes('text-delta'));
+});
+
+test('a model error reported in the message (not thrown) is surfaced once', async () => {
+  const { host, events } = setup(async (_t, s) => {
+    s.emit({ type: 'message_end', message: { role: 'assistant', stopReason: 'error', errorMessage: 'connect ECONNREFUSED' } });
+    s.emit({ type: 'message_end', message: { role: 'assistant', stopReason: 'error', errorMessage: 'connect ECONNREFUSED' } });
+  });
+  host.send('hi');
+  await host.whenIdle();
+  assert.equal(events.filter((e) => e.type === 'error').length, 1);
+});
+
+test('failure to create the session is reported and leaves the host usable', async () => {
+  let n = 0;
+  const host = new SessionHost(async () => {
+    n++;
+    if (n === 1) throw new Error('could not start the browser tools');
+    return new FakeSession();
+  });
+  const events: ServiceEvent[] = [];
+  host.subscribe((e) => events.push(e));
+  host.send('hi');
+  await host.whenIdle();
+  assert.deepEqual(types(events), ['run-start', 'error', 'run-end']);
+  assert.equal(host.state, 'idle');
+  host.send('retry');
+  await host.whenIdle();
+  assert.equal(n, 2);
+});
+
+test('a throwing listener does not break the run; unsubscribe stops delivery', async () => {
+  const { host } = setup(async (_t, s) => s.delta('x'));
+  const seen: string[] = [];
+  host.subscribe(() => {
+    throw new Error('bad listener');
+  });
+  const off = host.subscribe((e) => seen.push(e.type));
+  host.send('a');
+  await host.whenIdle();
+  assert.deepEqual(seen, ['run-start', 'text-delta', 'run-end']);
+  off();
+  seen.length = 0;
+  host.send('b');
+  await host.whenIdle();
+  assert.deepEqual(seen, []);
+});
+
+test('dispose stops a running run and releases the session', async () => {
+  const { host, sessions } = setup(async (_t, s) => {
+    await s.hold();
+  });
+  host.send('x');
+  await new Promise((r) => setImmediate(r));
+  await host.dispose();
+  assert.equal(host.state, 'idle');
+  assert.equal(sessions[0]!.disposed, true);
+});
+
+test('friendlyError maps common failures to plain language and trims the rest', () => {
+  assert.match(friendlyError(new Error('ECONNREFUSED')), /could not be reached/);
+  assert.match(friendlyError(new Error('401 Unauthorized')), /credentials/);
+  assert.equal(friendlyError(undefined), 'Something went wrong while answering.');
+  assert.ok(friendlyError(new Error('x'.repeat(1000))).length < 260);
+});
+
+// ---- eager start (browser tools and pairing code before the first message)
+
+test('warmUp creates the session once, without any run, and a message then reuses it', async () => {
+  let created = 0;
+  const host = new SessionHost(async () => {
+    created++;
+    const s = new FakeSession();
+    s.script = async (_t, ss) => ss.delta('hi');
+    return s;
+  });
+  const events: ServiceEvent[] = [];
+  host.subscribe((e) => events.push(e));
+  await host.warmUp();
+  assert.equal(created, 1);
+  assert.deepEqual(events, [], 'no run events for a warm-up');
+  assert.equal(host.state, 'idle');
+  host.send('hello');
+  await host.whenIdle();
+  assert.equal(created, 1, 'the warmed session was used');
+});
+
+test('a message sent while the session is still starting shares that start (one session, not two)', async () => {
+  let created = 0;
+  let release: () => void = () => {};
+  const gate = new Promise<void>((r) => { release = r; });
+  const host = new SessionHost(async () => {
+    created++;
+    await gate;
+    return new FakeSession();
+  });
+  const warming = host.warmUp();
+  host.send('early');
+  await new Promise((r) => setTimeout(r, 20));
+  release();
+  await warming;
+  await host.whenIdle();
+  assert.equal(created, 1);
+});
+
+test('a degraded session warns once per conversation at the first run, not at warm-up', async () => {
+  const mk = (): FakeSession => {
+    const s = new FakeSession();
+    Object.defineProperty(s, 'warning', { value: 'tools down' });
+    return s;
+  };
+  const host = new SessionHost(async () => mk(), { eager: true });
+  const events: ServiceEvent[] = [];
+  host.subscribe((e) => events.push(e));
+  const errorCount = (): number => events.filter((e) => e.type === 'error').length;
+  await host.warmUp();
+  assert.equal(events.length, 0);
+  host.send('a');
+  await host.whenIdle();
+  assert.equal(errorCount(), 1);
+  events.length = 0;
+  assert.equal(host.reset(), 'ok');
+  await host.whenIdle();
+  host.send('b');
+  await host.whenIdle();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(errorCount(), 1, 'warned again for the new conversation');
+});
+
+test('eager reset starts the next session right away, after the old one has shut down', async () => {
+  const order: string[] = [];
+  let n = 0;
+  const host = new SessionHost(async () => {
+    const id = ++n;
+    order.push(`create-${id}`);
+    const s = new FakeSession();
+    s.dispose = async (): Promise<void> => {
+      await new Promise((r) => setTimeout(r, 20));
+      order.push(`disposed-${id}`);
+    };
+    return s;
+  }, { eager: true });
+  await host.warmUp();
+  assert.equal(host.reset(), 'ok');
+  await new Promise((r) => setTimeout(r, 80));
+  assert.deepEqual(order, ['create-1', 'disposed-1', 'create-2']);
+});
+
+test('without the eager option a reset does not create a session', async () => {
+  let n = 0;
+  const host = new SessionHost(async () => { n++; return new FakeSession(); });
+  host.send('x');
+  await host.whenIdle();
+  host.reset();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(n, 1);
+});
+
+test('resetting while the session is still starting discards that session and starts a fresh one', async () => {
+  const sessions: FakeSession[] = [];
+  let release: () => void = () => {};
+  const gate = new Promise<void>((r) => { release = r; });
+  const host = new SessionHost(async () => {
+    const s = new FakeSession();
+    sessions.push(s);
+    if (sessions.length === 1) await gate;
+    return s;
+  }, { eager: true });
+  const first = host.warmUp();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(host.reset(), 'ok');
+  release();
+  await first;
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(sessions.length, 2);
+  assert.equal(sessions[0]!.disposed, true, 'the abandoned session was released');
+  assert.equal(sessions[1]!.disposed, false);
+});
+
+test('dispose while a session is starting releases it (no helper processes left behind)', async () => {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((r) => { release = r; });
+  const session = new FakeSession();
+  const host = new SessionHost(async () => { await gate; return session; });
+  void host.warmUp();
+  await new Promise((r) => setTimeout(r, 10));
+  const closing = host.dispose();
+  release();
+  await closing;
+  assert.equal(session.disposed, true);
+});
+
+test('a failed warm-up is reported, and the first message retries', async () => {
+  let n = 0;
+  const errors: string[] = [];
+  const host = new SessionHost(async () => {
+    n++;
+    if (n === 1) throw new Error('browser tools could not start');
+    const s = new FakeSession();
+    s.script = async (_t, ss) => ss.delta('ok');
+    return s;
+  }, { onStartError: (e) => errors.push((e as Error).message) });
+  await host.warmUp();
+  assert.deepEqual(errors, ['browser tools could not start']);
+  const events: ServiceEvent[] = [];
+  host.subscribe((e) => events.push(e));
+  host.send('retry');
+  await host.whenIdle();
+  assert.equal(n, 2);
+  assert.ok(events.some((e) => e.type === 'text-delta'));
+});

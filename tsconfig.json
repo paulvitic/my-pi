@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.base.json",
+  "include": [
+    "services/*/src/**/*.ts",
+    "tests/**/*.ts"
+  ],
+  "exclude": [
+    "services/*/src/web/**",
+    "tests/**/*web-ui*.test.ts",
+    "tests/**/*web-e2e*.test.ts",
+    "**/node_modules/**"
+  ]
+}

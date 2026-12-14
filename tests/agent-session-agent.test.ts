@@ -242,6 +242,12 @@ test('model: host default is used when configured and available', async () => {
   assert.deepEqual(calls.sessionOptions[0]!['model'], { provider: 'llama-cpp', id: 'qwen' });
 });
 
+test('the factory reports which model it uses', async () => {
+  const { sdk } = stubSdk({ available: [{ provider: 'llama.cpp', id: 'qwen' }] });
+  const make = await createSessionFactory(base, sdk);
+  assert.equal(make.modelName, 'llama.cpp/qwen');
+});
+
 test('model: operator override selects another configured model', async () => {
   const { sdk, calls } = stubSdk({
     available: [{ provider: 'a', id: 'x' }, { provider: 'b', id: 'y/z' }],

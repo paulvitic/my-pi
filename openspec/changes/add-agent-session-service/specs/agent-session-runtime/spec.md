@@ -24,6 +24,10 @@ The agent SHALL use the model already configured for Pi on the host (the model d
 - **WHEN** the service starts with no model override
 - **THEN** the agent uses the host's default Pi model
 
+#### Scenario: Model is reported
+- **WHEN** the service starts
+- **THEN** the console states which provider and model the agent will use
+
 #### Scenario: Operator selects a model
 - **WHEN** the operator sets a model identifier in the service configuration and that model is configured
 - **THEN** the agent uses that model
@@ -63,7 +67,11 @@ The service SHALL start the repository's browser-control MCP server as a child p
 
 #### Scenario: Operator can pair the extension
 - **WHEN** the service starts
-- **THEN** the browser-control server's pairing code appears in the service's console output
+- **THEN** the browser-control server's pairing code appears in the service's console output, without any message having been sent
+
+#### Scenario: New conversation restarts the tools
+- **WHEN** a new conversation is started
+- **THEN** the browser tools start again for it and the new pairing code appears in the console, without any message having been sent
 
 #### Scenario: Browser-control server unavailable
 - **WHEN** the child process fails to start or exits

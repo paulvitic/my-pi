@@ -55,8 +55,24 @@ function textOf(content: unknown): string {
     .join('');
 }
 
+export interface HostOptions {
+  /**
+   * Create the session (and so the browser tools and their pairing code) right away and again
+   * after each reset, instead of at the first message.
+   */
+  readonly eager?: boolean;
+  /** Called when a background (eager) session start fails; the next message retries. */
+  readonly onStartError?: (err: unknown) => void;
+}
+
 export class SessionHost {
   private readonly factory: SessionFactory;
+  private readonly eager: boolean;
+  private readonly onStartError: (err: unknown) => void;
+  private creating: Promise<AgentSessionLike> | undefined;
+  /** Bumped by every reset, so a session created for an abandoned conversation is not kept. */
+  private generation = 0;
+  private warned = false;
   private readonly listeners = new Set<HostListener>();
   private session: AgentSessionLike | undefined;
   private unsubscribe: (() => void) | undefined;
@@ -67,8 +83,20 @@ export class SessionHost {
   /** Disposal of earlier sessions still in progress; a new session waits for it (helper processes hold ports). */
   private disposing: Promise<unknown> = Promise.resolve();
 
-  constructor(factory: SessionFactory) {
+  constructor(factory: SessionFactory, options: HostOptions = {}) {
     this.factory = factory;
+    this.eager = options.eager === true;
+    this.onStartError = options.onStartError ?? (() => {});
+  }
+
+  /** Starts the session in the background so its helpers (browser tools) are ready before the first message. */
+  warmUp(): Promise<void> {
+    return this.ensureSession().then(
+      () => undefined,
+      (err: unknown) => {
+        this.onStartError(err);
+      },
+    );
   }
 
   get state(): HostState {
@@ -114,6 +142,11 @@ export class SessionHost {
     this.emit({ type: 'run-start' });
     try {
       const session = await this.ensureSession();
+      // A degraded session (e.g. no browser tools) still works; say so once per conversation.
+      if (session.warning && !this.warned) {
+        this.warned = true;
+        this.emit({ type: 'error', message: session.warning });
+      }
       await session.prompt(message);
     } catch (err) {
       if (!this.aborting) this.emit({ type: 'error', message: friendlyError(err) });
@@ -126,14 +159,27 @@ export class SessionHost {
     }
   }
 
-  private async ensureSession(): Promise<AgentSessionLike> {
-    if (this.session) return this.session;
+  private ensureSession(): Promise<AgentSessionLike> {
+    if (this.session) return Promise.resolve(this.session);
+    if (!this.creating) {
+      this.creating = this.createSession().finally(() => {
+        this.creating = undefined;
+      });
+    }
+    return this.creating;
+  }
+
+  private async createSession(): Promise<AgentSessionLike> {
     await this.disposing;
+    const generation = this.generation;
     const session = await this.factory();
+    if (generation !== this.generation) {
+      // The conversation was reset while this session was starting: discard it and start again.
+      this.disposing = Promise.all([this.disposing, Promise.resolve(session.dispose()).catch(() => undefined)]);
+      return this.createSession();
+    }
     this.session = session;
     this.unsubscribe = session.subscribe((event) => this.onRaw(event));
-    // A degraded session (e.g. no browser tools) still works; say so once per conversation.
-    if (session.warning) this.emit({ type: 'error', message: session.warning });
     return session;
   }
 
@@ -189,7 +235,10 @@ export class SessionHost {
   /** Starts a new conversation. Rejected while a run is active. */
   reset(): ResetResult {
     if (this.runState === 'running') return 'busy';
+    this.generation++;
+    this.warned = false;
     this.dropSession();
+    if (this.eager) void this.warmUp();
     return 'ok';
   }
 
@@ -226,6 +275,9 @@ export class SessionHost {
   async dispose(): Promise<void> {
     await this.stop();
     await this.whenIdle();
+    this.generation++;
+    // A session still starting must be released too, or its helper processes would be left behind.
+    await this.creating?.catch(() => undefined);
     this.dropSession();
     await this.disposing;
     this.listeners.clear();

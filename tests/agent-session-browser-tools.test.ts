@@ -107,10 +107,11 @@ test('the pairing code appears on the service console but in no HTTP response', 
   const lines: string[] = [];
   const svc = await startService(e.config, { staticDir: mkTmp('static-'), log: (l) => lines.push(l) });
   try {
-    // First message starts the conversation (and the browser tools); the model is unreachable, which is fine.
+    // The browser tools start with the service: the code appears with no message sent.
+    await until(() => lines.some((l) => l.includes('pairing code:')), 20_000);
+    // A message (the model is unreachable, which is fine) must not change that.
     const res = await fetch(`${svc.url}/api/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'hello' }) });
     assert.equal(res.status, 202);
-    await until(() => lines.some((l) => l.includes('pairing code:')), 20_000);
     const code = /pairing code: ([0-9a-f]{8})/.exec(lines.join('\n'))![1]!;
     await svc.host.whenIdle();
 
@@ -143,9 +144,10 @@ test('if the browser-control server cannot start, the service says so and plain 
   const events: string[] = [];
   svc.host.subscribe((ev) => events.push(ev.type === 'error' ? `error:${ev.message}` : ev.type));
   try {
+    // The operator is told at startup, before anyone sends a message.
+    await until(() => lines.some((l) => l.startsWith('Warning:') && /Browser tools did not become available/.test(l)), 10_000);
     assert.equal((await postJson(svc.url, '/api/messages', { message: 'hello' })).status, 202);
     await svc.host.whenIdle();
-    assert.ok(lines.some((l) => l.startsWith('Warning:') && /Browser tools did not become available/.test(l)), lines.join('\n'));
     assert.ok(events.some((x) => x.startsWith('error:The browser tools could not be started')), events.join('\n'));
     // The conversation itself ran (the unreachable fake model produced its own, separate, error).
     assert.ok(events.includes('run-start') && events.includes('run-end'));
@@ -161,9 +163,7 @@ test('stopping the service stops the browser-control child (its port is released
   const e = await env();
   const lines: string[] = [];
   const svc = await startService(e.config, { staticDir: mkTmp('static-'), log: (l) => lines.push(l) });
-  await postJson(svc.url, '/api/messages', { message: 'hello' });
   await until(() => lines.some((l) => l.includes('pairing code:')), 20_000);
-  await svc.host.whenIdle();
   assert.equal(await portAccepts(e.config.browserControlPort), true, 'child is listening while the service runs');
   await svc.close();
   await until(async () => !(await portAccepts(e.config.browserControlPort)), 10_000);
@@ -175,13 +175,12 @@ test('a new conversation restarts the browser tools cleanly (the extension port 
   const lines: string[] = [];
   const svc = await startService(e.config, { staticDir: mkTmp('static-'), toolsTimeoutMs: 15_000, log: (l) => lines.push(l) });
   try {
-    await postJson(svc.url, '/api/messages', { message: 'first' });
     await until(() => lines.filter((l) => l.includes('pairing code:')).length >= 1, 20_000);
-    await svc.host.whenIdle();
     assert.equal((await postJson(svc.url, '/api/reset', {})).status, 200);
-    await postJson(svc.url, '/api/messages', { message: 'second' });
+    // No message needed: the new conversation's browser tools (and a fresh code) come up by themselves.
     await until(() => lines.filter((l) => l.includes('pairing code:')).length >= 2, 20_000);
-    await svc.host.whenIdle();
+    const codes = [...lines.join('\n').matchAll(/pairing code: ([0-9a-f]{8})/g)].map((m) => m[1]);
+    assert.notEqual(codes[0], codes[1], 'each conversation gets a new code (known limitation)');
     assert.ok(!lines.some((l) => l.startsWith('Warning:')), `unexpected warning:\n${lines.join('\n')}`);
   } finally {
     await svc.close();

@@ -350,3 +350,149 @@ test('friendlyError maps common failures to plain language and trims the rest', 
   assert.equal(friendlyError(undefined), 'Something went wrong while answering.');
   assert.ok(friendlyError(new Error('x'.repeat(1000))).length < 260);
 });
+
+// ---- eager start (browser tools and pairing code before the first message)
+
+test('warmUp creates the session once, without any run, and a message then reuses it', async () => {
+  let created = 0;
+  const host = new SessionHost(async () => {
+    created++;
+    const s = new FakeSession();
+    s.script = async (_t, ss) => ss.delta('hi');
+    return s;
+  });
+  const events: ServiceEvent[] = [];
+  host.subscribe((e) => events.push(e));
+  await host.warmUp();
+  assert.equal(created, 1);
+  assert.deepEqual(events, [], 'no run events for a warm-up');
+  assert.equal(host.state, 'idle');
+  host.send('hello');
+  await host.whenIdle();
+  assert.equal(created, 1, 'the warmed session was used');
+});
+
+test('a message sent while the session is still starting shares that start (one session, not two)', async () => {
+  let created = 0;
+  let release: () => void = () => {};
+  const gate = new Promise<void>((r) => { release = r; });
+  const host = new SessionHost(async () => {
+    created++;
+    await gate;
+    return new FakeSession();
+  });
+  const warming = host.warmUp();
+  host.send('early');
+  await new Promise((r) => setTimeout(r, 20));
+  release();
+  await warming;
+  await host.whenIdle();
+  assert.equal(created, 1);
+});
+
+test('a degraded session warns once per conversation at the first run, not at warm-up', async () => {
+  const mk = (): FakeSession => {
+    const s = new FakeSession();
+    Object.defineProperty(s, 'warning', { value: 'tools down' });
+    return s;
+  };
+  const host = new SessionHost(async () => mk(), { eager: true });
+  const events: ServiceEvent[] = [];
+  host.subscribe((e) => events.push(e));
+  const errorCount = (): number => events.filter((e) => e.type === 'error').length;
+  await host.warmUp();
+  assert.equal(events.length, 0);
+  host.send('a');
+  await host.whenIdle();
+  assert.equal(errorCount(), 1);
+  events.length = 0;
+  assert.equal(host.reset(), 'ok');
+  await host.whenIdle();
+  host.send('b');
+  await host.whenIdle();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(errorCount(), 1, 'warned again for the new conversation');
+});
+
+test('eager reset starts the next session right away, after the old one has shut down', async () => {
+  const order: string[] = [];
+  let n = 0;
+  const host = new SessionHost(async () => {
+    const id = ++n;
+    order.push(`create-${id}`);
+    const s = new FakeSession();
+    s.dispose = async (): Promise<void> => {
+      await new Promise((r) => setTimeout(r, 20));
+      order.push(`disposed-${id}`);
+    };
+    return s;
+  }, { eager: true });
+  await host.warmUp();
+  assert.equal(host.reset(), 'ok');
+  await new Promise((r) => setTimeout(r, 80));
+  assert.deepEqual(order, ['create-1', 'disposed-1', 'create-2']);
+});
+
+test('without the eager option a reset does not create a session', async () => {
+  let n = 0;
+  const host = new SessionHost(async () => { n++; return new FakeSession(); });
+  host.send('x');
+  await host.whenIdle();
+  host.reset();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(n, 1);
+});
+
+test('resetting while the session is still starting discards that session and starts a fresh one', async () => {
+  const sessions: FakeSession[] = [];
+  let release: () => void = () => {};
+  const gate = new Promise<void>((r) => { release = r; });
+  const host = new SessionHost(async () => {
+    const s = new FakeSession();
+    sessions.push(s);
+    if (sessions.length === 1) await gate;
+    return s;
+  }, { eager: true });
+  const first = host.warmUp();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(host.reset(), 'ok');
+  release();
+  await first;
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(sessions.length, 2);
+  assert.equal(sessions[0]!.disposed, true, 'the abandoned session was released');
+  assert.equal(sessions[1]!.disposed, false);
+});
+
+test('dispose while a session is starting releases it (no helper processes left behind)', async () => {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((r) => { release = r; });
+  const session = new FakeSession();
+  const host = new SessionHost(async () => { await gate; return session; });
+  void host.warmUp();
+  await new Promise((r) => setTimeout(r, 10));
+  const closing = host.dispose();
+  release();
+  await closing;
+  assert.equal(session.disposed, true);
+});
+
+test('a failed warm-up is reported, and the first message retries', async () => {
+  let n = 0;
+  const errors: string[] = [];
+  const host = new SessionHost(async () => {
+    n++;
+    if (n === 1) throw new Error('browser tools could not start');
+    const s = new FakeSession();
+    s.script = async (_t, ss) => ss.delta('ok');
+    return s;
+  }, { onStartError: (e) => errors.push((e as Error).message) });
+  await host.warmUp();
+  assert.deepEqual(errors, ['browser tools could not start']);
+  const events: ServiceEvent[] = [];
+  host.subscribe((e) => events.push(e));
+  host.send('retry');
+  await host.whenIdle();
+  assert.equal(n, 2);
+  assert.ok(events.some((e) => e.type === 'text-delta'));
+});

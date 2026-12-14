@@ -115,3 +115,38 @@ test('startup errors are phrased for an operator', () => {
   assert.match(formatStartupError(new ConfigError('PORT must be')), /^Cannot start: PORT must be/);
   assert.match(formatStartupError(new Error('boom')), /boom/);
 });
+
+test('start: the session is created at startup (before any message), and the model is reported', async () => {
+  let created = 0;
+  const lines: string[] = [];
+  const factory = Object.assign(async () => { created++; return quietSession; }, { modelName: 'llama.cpp/some-model' });
+  const svc = await startService(
+    { port: 0, browserControlPort: 8765, stateDir: join(tmp(), 's') },
+    { createFactory: async () => factory, staticDir: staticDir(), mcpServers: [], log: (l) => lines.push(l) },
+  );
+  try {
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(created, 1, 'no message was sent');
+    assert.ok(lines.includes('Model: llama.cpp/some-model'), lines.join('\n'));
+    assert.equal((await fetch(`${svc.url}/api/history`, { method: 'GET' })).status, 200);
+  } finally {
+    await svc.close();
+  }
+});
+
+test('start: a new conversation also starts its session immediately', async () => {
+  let created = 0;
+  const svc = await startService(
+    { port: 0, browserControlPort: 8765, stateDir: join(tmp(), 's') },
+    { createFactory: async () => async () => { created++; return quietSession; }, staticDir: staticDir(), mcpServers: [] },
+  );
+  try {
+    await new Promise((r) => setTimeout(r, 30));
+    const r = await fetch(`${svc.url}/api/reset`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    assert.equal(r.status, 200);
+    await new Promise((res) => setTimeout(res, 50));
+    assert.equal(created, 2);
+  } finally {
+    await svc.close();
+  }
+});

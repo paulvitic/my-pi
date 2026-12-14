@@ -30,19 +30,24 @@ pnpm start:agent          # builds the page, then starts the service
 # Chat page: http://127.0.0.1:8787
 ```
 
-Open the printed address in a browser. The browser tools start with the **first conversation**
-(and again after "New chat"); the console then prints an extension pairing code:
+The console states the model in use and then prints an extension pairing code (the browser tools
+start with the service, and again after "New chat"):
 
 ```
+Model: <provider>/<model>
 Browser extension pairing code: 1a2b3c4d   (enter it in the extension popup, then choose the tab to use)
 ```
 
-Enter it in the browser extension's popup, then choose the tab. See
+The pairing code is shown only in this console, never on the chat page and never to the agent.
+Enter it in the browser extension's popup, then choose the tab, then open the chat page. See
 [Browser Control](/browser-control.md) for loading and pairing the extension.
 
 **Limitation:** every conversation starts its own browser-control process, so the pairing code
 changes after "New chat" and at every service start; enter the new code each time. (A stable code
 needs a small change to the browser-control server; see the change's design notes.)
+
+Only one browser-control server can run at a time, because the extension connects to a fixed port
+(8765). Stop any other one, such as a Pi session using the browser-control tools, first.
 
 ## Configuration
 
@@ -51,7 +56,7 @@ Environment variables, all optional:
 | Variable | Default | Meaning |
 |---|---|---|
 | `PORT` | 8787 | Chat page port on `127.0.0.1` (`0` lets the system choose) |
-| `BROWSER_CONTROL_PORT` | 8765 | Port the browser extension connects to; must be free |
+| `BROWSER_CONTROL_PORT` | 8765 | Port the browser-control server listens on. The extension is currently fixed to 8765, so change this only for tests |
 | `AGENT_SESSION_MODEL` | Pi's default model | `provider/model-id` to use instead |
 | `AGENT_SESSION_STATE_DIR` | `$XDG_STATE_HOME` or `~/.local/state`, under `my-pi/agent-session` | The service's own credentials and caches |
 | `AGENT_SESSION_PI_DIR` | Pi's agent directory | Read only, for model definitions and the default model |

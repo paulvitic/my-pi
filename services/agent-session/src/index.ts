@@ -130,7 +130,7 @@ export async function startService(config: ServiceConfig, deps: StartDeps = {}):
     throw err;
   }
 
-  const host = new SessionHost(factory);
+  const host = new SessionHost(factory, { eager: true, onStartError: (err) => log(`Warning: could not start the conversation yet (${err instanceof Error ? err.message : String(err)}); it will be retried with the first message.`) });
   let server: RunningServer;
   try {
     server = await startServer({ host, staticDir: deps.staticDir ?? DEFAULT_STATIC_DIR, port: config.port });
@@ -139,13 +139,16 @@ export async function startService(config: ServiceConfig, deps: StartDeps = {}):
     rmSync(cwd, { recursive: true, force: true });
     throw err;
   }
+  const modelName = (factory as { modelName?: string }).modelName;
+  if (modelName) log(`Model: ${modelName}`);
   log(`Chat page: ${server.url}`);
   log(`State directory: ${config.stateDir}`);
   let pairing: { stop(): void } | undefined;
   if (mcpServers.some((s) => s.name === MCP_SERVER_NAME)) {
     pairing = watchPairingCode(join(config.stateDir, 'pairing-code'), log);
-    log(`Browser tools start with the first conversation; the extension pairing code is shown here then (extension connects to port ${config.browserControlPort}).`);
+    log(`Starting the browser tools; the extension pairing code will be shown here in a moment (the extension connects to port ${config.browserControlPort}).`);
   }
+  void host.warmUp();
 
   return {
     url: server.url,

@@ -175,7 +175,10 @@ async function waitForTools(session: SdkSessionExtras, timeoutMs: number): Promi
  * Resolves the model once (failing fast with an `AgentConfigError`) and returns a factory
  * that creates a fresh isolated session per conversation.
  */
-export async function createSessionFactory(options: AgentOptions, sdk?: AgentSdk): Promise<SessionFactory> {
+/** A session factory that also says which model it will use. */
+export type AgentFactory = SessionFactory & { readonly modelName: string };
+
+export async function createSessionFactory(options: AgentOptions, sdk?: AgentSdk): Promise<AgentFactory> {
   const api = sdk ?? (await loadSdk());
   const piDir = options.piDir ?? api.getAgentDir();
   const stateDir = options.stateDir;
@@ -202,7 +205,7 @@ export async function createSessionFactory(options: AgentOptions, sdk?: AgentSdk
     scope: 'extension',
   }));
 
-  return async (): Promise<AgentSessionLike> => {
+  const factory = async (): Promise<AgentSessionLike> => {
     // Nothing is read from the host's saved settings except the default model (resolved above).
     const settingsManager = api.SettingsManager.inMemory({});
     const resourceLoader = new api.DefaultResourceLoader({
@@ -266,4 +269,5 @@ export async function createSessionFactory(options: AgentOptions, sdk?: AgentSdk
     };
     return adapter;
   };
+  return Object.assign(factory, { modelName: `${model.provider}/${model.id}` });
 }

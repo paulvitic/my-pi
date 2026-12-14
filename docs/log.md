@@ -1,5 +1,14 @@
 # Vault Update Log
 
+## 2026-12-14
+
+* **Update**: Archive-time sync for `add-agent-session-service`. Added the Agent Session Service to
+  [architecture](/architecture.md) (implemented, single user; Session Management stays future) and
+  updated its technology stack for TypeScript; added two known gaps to
+  [browser-control](/browser-control.md) (navigation without approval, one server at a time on port
+  8765) and a pointer to the service; marked [ADR 004](/decisions/004-typescript-as-project-language.md)
+  implemented and repointed its source to the archived change.
+
 ## 2026-12-13
 
 * **Creation**: Added [Agent Session Service](/agent-session-service.md), a runbook for the local

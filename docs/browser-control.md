@@ -79,6 +79,10 @@ pnpm start:cli             # interactive: exec read-page / propose click {"index
 
 ## Running as an MCP Server (for agents)
 
+The [Agent Session Service](/agent-session-service.md) starts this server itself, for each
+conversation, and prints its pairing code. The section below is for running it directly (for
+example from Pi).
+
 `services/connection-manager/mcp-stdio.js` is one process holding both ends, as decided in
 [ADR 003](/decisions/003-browser-control-evolution.md): the WebSocket server the extension
 pairs with, and an MCP tool surface on stdio.[^mcp-stdio] The tool contract (read-only vs.
@@ -132,6 +136,10 @@ exercises the real stdio process against a stub extension.
 
 ## Known Gaps
 
+- `navigate` and `read-page` run without approval, so a page that injects instructions could steer
+  the agent to open a URL carrying what it read. An origin policy (new origins and agent-built URLs
+  need approval) is the planned fix
+- Only one browser-control server can run at a time: the extension connects to the fixed port 8765
 - No challenge check after a click or submit that lands on a CAPTCHA
 - `read-field` (CLI/WebSocket path, not an MCP tool) can still read a password field's value
 - Popup UX is basic: tab selection list, proposal layout

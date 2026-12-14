@@ -48,3 +48,14 @@ None.
 - How the bridged tab is indicated (icon badge, title, tab group) and how invasive that may be to the user's tabs.
 - How the on-page target indication is drawn so it carries no interactive controls.
 - Whether a notification with accept/reject actions has a role alongside the main surface.
+
+## Notes for when this is picked up
+
+Collected since the change was first drafted (acceptance testing of the agent session service and an outside review of the design):
+
+- The approval step is made *more* trustworthy by building its text from the page itself (target element, origin, exact value) and by highlighting the target; the agent's own wording should stay secondary. The extension already derives a summary from the last page read; the highlight is the missing half.
+- Approvals should be bound to what the user saw (element, value, origin) and re-checked immediately before the action runs, in case the page changed in between.
+- Reviewers pointed at a side panel or a marked tab group as ways to keep the surface visible and the bridged tab obvious; both are candidates for the open design question above.
+- A visible stop control in the extension itself, not only on the chat page, was suggested.
+- Many proposals in a row (a long form) are tiring to review one by one; reviewable batches with a separate final submit are an idea to weigh against the safety model. Auto-approval remains out of scope here.
+- Sequencing: where approvals are shown (extension, chat page, or both) interacts with the web chat frontend, so the platform decisions in the parked `platform-foundations-decisions` change come first.

@@ -11,6 +11,8 @@ See proposal.md for motivation. Current constraints that shape these decisions:
 - The inference server has a single GPU. Page reads are large (up to ~20k characters), so prompt processing of a fresh page is slow relative to generation, and a second user's request can evict the first user's cached context.
 - Users are non-technical, on desktop browsers only for now. Mobile is out of scope.
 
+**Learned from the single-user agent session service (built after this change was drafted):** an SDK session can be restricted to a tool allowlist and isolated from the host's extensions, skills, instructions and MCP servers; the service must keep its own credential store, because a stored llama.cpp credential in the host's `auth.json` made the plain model definition unavailable and the host holds keys for unrelated providers; Pi spells MCP tools with underscores; `dispose()` alone does not stop MCP servers; and a per-conversation stdio child means the pairing code changes with every conversation, which motivated D11.
+
 **Status legend** used below: **Accepted** (confirmed by the project owner), **Proposed** (recommended, pending the named spike or confirmation).
 
 ## Goals / Non-Goals
@@ -92,7 +94,7 @@ The connection manager runs as its own long-lived service. A **browser-control s
 
 ### D10: Order of work — Proposed
 
-Decisions and spikes first, then a thin walking skeleton: a Pi-SDK session service for one user with a long-lived connection manager over HTTP MCP; then a minimal web chat with login and "connect my browser"; the connection-manager redesign of D11 (its own change, after the session service has settled the client side); then a per-user knowledge service when a concrete flow needs it. Small browser-control improvements continue in parallel. The parked popup change waits for the decision on where approvals are shown (popup, chat, or both).
+Decisions and spikes first, then a thin walking skeleton: a Pi-SDK session service for one user (**built** as `add-agent-session-service`, using a per-conversation stdio child; its long-lived HTTP MCP counterpart is the D11 redesign); then a minimal web chat with login and "connect my browser"; the connection-manager redesign of D11 (its own change, after the session service has settled the client side); then a per-user knowledge service when a concrete flow needs it. Small browser-control improvements continue in parallel. The parked popup change waits for the decision on where approvals are shown (popup, chat, or both).
 
 ## Spikes
 

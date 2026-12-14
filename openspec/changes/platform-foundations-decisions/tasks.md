@@ -27,7 +27,7 @@ Each spike is time-boxed and records its outcome in the relevant ADR: the decisi
 
 - [ ] 5.1 S1 (DNS and TLS): check the router's handling of a public record pointing to a private address, and a DNS-challenge certificate with a zone-scoped Cloudflare token. Verify the outcome is recorded in ADR 005, or the deferral is.
 - [ ] 5.2 S2 (extension and passkeys): check whether the extension accepts web-page messaging from an HTTPS LAN hostname and whether passkey registration works on that origin. Verify the outcome is recorded in ADR 006, or the deferral is.
-- [ ] 5.3 S3 (Pi SDK): check per-session credential scoping and use of an externally owned streamable-HTTP MCP server, including whether a session-scoped bearer token can be supplied per session (the client side of D11). Verify the outcome is recorded in ADR 007 and ADR 006 where relevant, or the deferral is.
+- [ ] 5.3 S3 (Pi SDK): check per-session credential scoping and use of an externally owned streamable-HTTP MCP server, including whether a session-scoped bearer token can be supplied per session (the client side of D11). Already known from the single-user service: tool allowlists, isolation flags and an inline MCP configuration work per session; per-session credentials and HTTP MCP are not yet tried. Verify the outcome is recorded in ADR 007 and ADR 006 where relevant, or the deferral is.
 - [ ] 5.4 S4 (inference measurement): run one realistic browser-control task against the local model and record prompt tokens, wall time, GPU and RAM use, plus the effect of an interleaved second request. Verify the figures are recorded in ADR 005 and ADR 007 without private identifiers, or the deferral is.
 
 ## Workflow follow-up

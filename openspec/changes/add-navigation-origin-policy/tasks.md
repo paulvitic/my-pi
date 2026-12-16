@@ -20,9 +20,9 @@ Conventions: all changes are in the browser extension and its tests; the extensi
 
 ## 4. The injection suite and the whole chain
 
-- [ ] 4.1 Add the table-driven hostile-address suite from design D7 as a TypeScript test over the real command path (`handleCommand` with a mocked `chrome`), asserting for every entry that no navigation call is made and the outcome is the expected refusal. Verify the suite passes and that deleting the enforcement (temporarily, locally) makes it fail.
-- [ ] 4.2 Add hostile-page cases in jsdom (visible and hidden instruction text, a malicious link) driven through `read-page` and then a navigate command, and extend the end-to-end chain test: MCP client, server, real `background.js`, jsdom page. Verify: the exfiltrating navigation is refused; the text the agent receives contains the origin and the instruction to ask the user; after the popup's allow message a retry succeeds; after the session is cleared (disconnect, or a different tab bridged) it is refused again.
-- [ ] 4.3 Run the whole suite and the type check. Verify `pnpm test` and `pnpm typecheck` pass and the previous test count has not dropped.
+- [x] 4.1 Add the table-driven hostile-address suite from design D7 as a TypeScript test over the real command path (`handleCommand` with a mocked `chrome`), asserting for every entry that no navigation call is made and the outcome is the expected refusal. Verify the suite passes and that deleting the enforcement (temporarily, locally) makes it fail.
+- [x] 4.2 Add hostile-page cases in jsdom (visible and hidden instruction text, a malicious link) driven through `read-page` and then a navigate command, and extend the end-to-end chain test: MCP client, server, real `background.js`, jsdom page. Verify: the exfiltrating navigation is refused; the text the agent receives contains the origin and the instruction to ask the user; after the popup's allow message a retry succeeds; after the session is cleared (disconnect, or a different tab bridged) it is refused again.
+- [x] 4.3 Run the whole suite and the type check. Verify `pnpm test` and `pnpm typecheck` pass and the previous test count has not dropped.
 
 ## 5. Documentation and manual check
 

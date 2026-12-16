@@ -12,7 +12,7 @@ const HOOK = `globalThis.__ext = {
   parseWebUrl, currentOriginOf, checkNavigation, recordSiteRequest, allowSiteRequest, dismissSiteRequest,
   resetSiteAccess, isOwnExtensionPage, executeNavigate,
   allowed: () => [...allowedOrigins], requests: () => [...siteRequests],
-  handleCommand, handleMessage, disconnect, executeApprovedProposal, rejectPendingProposal,
+  connect, handleCommand, handleMessage, disconnect, executeApprovedProposal, rejectPendingProposal,
   getPendingProposal: () => pendingProposal,
   setBridgedTabId: (id) => { bridgedTabId = id; },
   getBridgedTabId: () => bridgedTabId,
@@ -48,6 +48,12 @@ export interface SandboxOptions {
   onScript?: (injection: unknown) => unknown;
   /** Skip the extension's one-second wait after a navigation (the proposal timers are untouched). */
   fastNavigation?: boolean;
+  /** Rewrites the extension source before it is loaded (used to prove tests catch a missing check). */
+  transformSource?: (source: string) => string;
+  /** A real WebSocket class for whole-chain tests. When given, the extension connects itself (use `api.connect(code)`). */
+  webSocket?: unknown;
+  /** Called when the extension navigates a tab, so a test can move the fake tab. */
+  onTabUpdate?: (tabId: number, props: Record<string, unknown>, tabs: Record<number, TabInfo | undefined>) => void;
 }
 
 export function createExtension(options: SandboxOptions = {}): Ext {
@@ -74,6 +80,7 @@ export function createExtension(options: SandboxOptions = {}): Ext {
       query: async () => [],
       update: async (id: number, props: Record<string, unknown>) => {
         calls.tabsUpdate.push({ id, ...props });
+        options.onTabUpdate?.(id, props, tabs);
       },
       onRemoved: { addListener: (fn: (id: number) => void) => removedListeners.push(fn) },
     },
@@ -90,16 +97,16 @@ export function createExtension(options: SandboxOptions = {}): Ext {
 
   const context = vm.createContext({
     chrome,
-    WebSocket: class { static OPEN = 1; },
+    WebSocket: options.webSocket ?? class { static OPEN = 1; },
     console: { log() {}, warn() {}, error() {} },
     setTimeout: options.fastNavigation === false ? setTimeout : (fn: () => void, ms?: number) => setTimeout(fn, ms === 1000 ? 0 : ms),
     clearTimeout,
     URL,
   });
-  vm.runInContext(SOURCE + HOOK, context);
+  vm.runInContext((options.transformSource ? options.transformSource(SOURCE) : SOURCE) + HOOK, context);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const api = (context as any).__ext as Ext['api'];
-  api['sim'](sent);
+  if (!options.webSocket) api['sim'](sent);
 
   return {
     api,

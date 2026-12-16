@@ -46,6 +46,8 @@ export interface SandboxOptions {
   tabs?: Record<number, TabInfo>;
   /** What chrome.scripting.executeScript returns (default: no challenge). */
   onScript?: (injection: unknown) => unknown;
+  /** Skip the extension's one-second wait after a navigation (the proposal timers are untouched). */
+  fastNavigation?: boolean;
 }
 
 export function createExtension(options: SandboxOptions = {}): Ext {
@@ -90,7 +92,7 @@ export function createExtension(options: SandboxOptions = {}): Ext {
     chrome,
     WebSocket: class { static OPEN = 1; },
     console: { log() {}, warn() {}, error() {} },
-    setTimeout,
+    setTimeout: options.fastNavigation === false ? setTimeout : (fn: () => void, ms?: number) => setTimeout(fn, ms === 1000 ? 0 : ms),
     clearTimeout,
     URL,
   });

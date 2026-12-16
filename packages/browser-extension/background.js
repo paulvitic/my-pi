@@ -408,7 +408,8 @@ async function executeApprovedProposal() {
     let result;
     switch (proposal.name) {
       case 'navigate':
-        result = await executeNavigate(tab, proposal.params);
+        // The user accepted this exact navigation: it proceeds (web addresses only).
+        result = await executeNavigate(tab, proposal.params, { userApproved: true });
         break;
       case 'read-field':
         result = await executeReadField(tab, proposal.params);
@@ -598,13 +599,72 @@ async function checkForChallenge(tabId) {
 
 /**
  * Execute navigate command.
+ *
+ * Site access policy: an address is opened only if it is a web address whose
+ * site is the tab's current site or one the user allowed this session. A
+ * navigation the user just accepted as a proposal (`userApproved`) is the
+ * user's own decision and proceeds, and its site is allowed from then on.
+ * Refusals happen before anything is sent to the browser: the target is never
+ * contacted.
  */
-async function executeNavigate(tab, params) {
+async function executeNavigate(tab, params, { userApproved = false } = {}) {
   if (!params.url) {
     return { outcome: 'failure', data: { error: 'missing-url' } };
   }
 
-  await chrome.tabs.update(tab.id, { url: params.url });
+  const parsed = parseWebUrl(params.url);
+  if (parsed.error === 'unsupported-scheme') {
+    return {
+      outcome: 'failure',
+      data: {
+        error: 'unsupported-scheme',
+        message: `Only web addresses (http or https) can be opened; ${parsed.scheme} addresses are not allowed.`
+      }
+    };
+  }
+  if (parsed.error) {
+    return {
+      outcome: 'failure',
+      data: {
+        error: 'invalid-url',
+        message: 'The address could not be understood. Give a full web address starting with http:// or https://.'
+      }
+    };
+  }
+
+  if (userApproved) {
+    allowedOrigins.add(parsed.origin);
+  } else {
+    // Read the tab again: the current site is whatever it shows right now.
+    let liveTab = tab;
+    try {
+      liveTab = await chrome.tabs.get(tab.id);
+    } catch (err) {
+      liveTab = tab;
+    }
+    const verdict = checkNavigation(parsed.url, liveTab);
+    if (!verdict.allowed) {
+      const isNew = recordSiteRequest(verdict.origin);
+      if (isNew) {
+        chrome.notifications.create({
+          type: 'basic',
+          iconUrl: 'icon.png',
+          title: 'The assistant wants to open a site',
+          message: `${verdict.origin} — open the extension to allow or dismiss.`
+        });
+      }
+      return {
+        outcome: 'failure',
+        data: {
+          error: 'origin-not-allowed',
+          origin: verdict.origin,
+          message: `The site ${verdict.origin} is not allowed for this session. Ask the user to allow it in the browser extension, then try again.`
+        }
+      };
+    }
+  }
+
+  await chrome.tabs.update(tab.id, { url: parsed.url });
 
   // Check for challenge after navigation
   await new Promise(resolve => setTimeout(resolve, 1000)); // Wait for page load

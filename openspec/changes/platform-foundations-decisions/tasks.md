@@ -10,6 +10,7 @@ All vault edits use the `okf-knowledge` skill with the repo's `docs/` as the vau
 
 - [ ] 2.1 Write `docs/decisions/006-identity-tenancy-and-browser-control-sessions.md` covering D5-D7 and D11: passkeys with one-time invites, the no-single-user-assumptions rule with per-user routing, audit and knowledge scope, web-app-driven extension pairing, and the always-on connection manager with session-scoped browser-control sessions (one-time pairing codes shown by the app and not through the model, routing by session, MCP over HTTP with a session token). Verify statuses are marked and the vault link check passes.
 - [ ] 2.2 Add an addendum to ADR 003 recording that its reopen triggers were reconsidered against the multi-user direction and the always-on connection manager (D11), with the proposed outcome that the decision stands (the MCP surface stays inside the connection manager, now over HTTP) and why. Verify the ADR 003 addendum links to ADR 006 and its existing sections are otherwise unchanged.
+- [ ] 2.3 Add a short note to ADR 004's migration order that the connection manager's migration (step 2) is planned together with the always-on redesign (D11), with `packages/types` (step 1) either migrated first or inside that change. Verify the note links to ADR 006 and the rest of ADR 004 is unchanged.
 
 ## 3. ADR 007: Inference routing, provider keys and privacy tiers
 

@@ -37,5 +37,5 @@ None.
 - **Docs:** `docs/decisions/` (three new ADRs), `docs/index.md`, `docs/log.md`, and revisions to `docs/auth-model.md` and `docs/architecture.md`.
 - **Code and wire protocol:** none.
 - **Status of the surrounding work (2026-12-14):** a single-user agent session service on the Pi SDK with a chat page now exists (`add-agent-session-service`, archived; each conversation starts its own connection-manager process over stdio). It settled some client-side facts used below and left the multi-user questions open.
-- **Follow-on work this unblocks:** an HTTP transport and the always-on, session-scoped connection manager (D11), a per-user knowledge service, a minimal web chat with login and "connect my browser", and the parked popup change.
+- **Follow-on work this unblocks:** an HTTP transport and the always-on, session-scoped connection manager (D11; that build change also migrates the connection manager to TypeScript), a per-user knowledge service, a minimal web chat with login and "connect my browser", and the parked popup change.
 - **Relationship to existing ADRs:** ADR 003 (convert the connection manager into the MCP service) is re-examined against its own reopen triggers in ADR 006; the expected outcome is that it stands.

@@ -1,0 +1,100 @@
+/** The popup's site access section, in the real popup.html under jsdom (task 3.2). */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { JSDOM } from 'jsdom';
+
+const dir = join(import.meta.dirname, '..', 'packages', 'browser-extension');
+const HTML = readFileSync(join(dir, 'popup.html'), 'utf8');
+const SCRIPT = readFileSync(join(dir, 'popup.js'), 'utf8');
+
+type Status = Record<string, unknown>;
+
+async function openPopup(initial: Status): Promise<{
+  doc: Document;
+  sent: Record<string, unknown>[];
+  setStatus(s: Status): Promise<void>;
+  close(): void;
+}> {
+  const dom = new JSDOM(HTML, { runScripts: 'outside-only', pretendToBeVisual: true });
+  await new Promise<void>((r) => (dom.window.document.readyState === 'complete' ? r() : dom.window.addEventListener('load', () => r())));
+  let status: Status = initial;
+  const sent: Record<string, unknown>[] = [];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  (dom.window as any).chrome = {
+    runtime: {
+      sendMessage: async (m: Record<string, unknown>) => {
+        sent.push(m);
+        return m['type'] === 'get-status' ? status : { success: true };
+      },
+    },
+    tabs: { query: async () => [] },
+  };
+  dom.window.eval(SCRIPT);
+  dom.window.document.dispatchEvent(new dom.window.Event('DOMContentLoaded'));
+  const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 30));
+  await settle();
+  return {
+    doc: dom.window.document,
+    sent,
+    setStatus: async (s) => {
+      status = s;
+      // the popup polls once a second; trigger an immediate refresh instead of waiting
+      dom.window.dispatchEvent(new dom.window.Event('focus'));
+      await settle();
+    },
+    close: () => dom.window.close(),
+  };
+}
+
+const connected = (extra: Status = {}): Status => ({ connected: true, paired: true, url: 'ws://x', bridgedTabId: 1, pendingProposal: null, siteRequests: [], allowedOrigins: [], ...extra });
+const hidden = (doc: Document, id: string): boolean => doc.getElementById(id)!.classList.contains('hidden');
+
+test('with no requests and no allowed sites the section is hidden', async () => {
+  const p = await openPopup(connected());
+  assert.equal(hidden(p.doc, 'site-requests'), true);
+  assert.equal(hidden(p.doc, 'allowed-sites'), true);
+  p.close();
+});
+
+test('a request is listed with its origin and the two choices, and disappears when the status no longer has it', async () => {
+  const p = await openPopup(connected({ siteRequests: ['https://example.org'] }));
+  assert.equal(hidden(p.doc, 'site-requests'), false);
+  const rows = p.doc.querySelectorAll('#site-request-entries .site-request');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]!.querySelector('.site-origin')!.textContent, 'https://example.org');
+  assert.deepEqual([...rows[0]!.querySelectorAll('button')].map((b) => b.textContent), ['Allow for this session', 'Not now']);
+  await p.setStatus(connected());
+  assert.equal(hidden(p.doc, 'site-requests'), true);
+  assert.equal(p.doc.querySelectorAll('#site-request-entries .site-request').length, 0);
+  p.close();
+});
+
+test('Allow and Not now send the matching message for that origin', async () => {
+  const p = await openPopup(connected({ siteRequests: ['https://a.example', 'https://b.example'] }));
+  const rows = [...p.doc.querySelectorAll<HTMLElement>('#site-request-entries .site-request')];
+  rows[0]!.querySelectorAll('button')[0]!.click();
+  rows[1]!.querySelectorAll('button')[1]!.click();
+  await new Promise((r) => setTimeout(r, 30));
+  const decisions = JSON.parse(JSON.stringify(p.sent.filter((m) => m['type'] === 'allow-origin' || m['type'] === 'dismiss-origin'))) as unknown;
+  assert.deepEqual(decisions, [{ type: 'allow-origin', origin: 'https://a.example' }, { type: 'dismiss-origin', origin: 'https://b.example' }]);
+  p.close();
+});
+
+test('an origin containing markup is shown as text and nothing is interpreted', async () => {
+  const evil = '<img src=x onerror="window.__pwned=1"><b>https://a.example</b>';
+  const p = await openPopup(connected({ siteRequests: [evil], allowedOrigins: ['<script>window.__pwned=2</script>'] }));
+  assert.equal(p.doc.querySelector('#site-request-entries .site-origin')!.textContent, evil);
+  assert.equal(p.doc.querySelectorAll('#site-request-entries img, #site-request-entries b, #allowed-site-entries script').length, 0);
+  assert.equal((p.doc.defaultView as unknown as { __pwned?: number }).__pwned, undefined);
+  p.close();
+});
+
+test('sites allowed for this session are listed read-only', async () => {
+  const p = await openPopup(connected({ allowedOrigins: ['https://docs.example.org', 'https://x.example:8443'] }));
+  assert.equal(hidden(p.doc, 'allowed-sites'), false);
+  assert.deepEqual([...p.doc.querySelectorAll('#allowed-site-entries li')].map((li) => li.textContent), ['https://docs.example.org', 'https://x.example:8443']);
+  assert.equal(p.doc.querySelectorAll('#allowed-sites button, #allowed-sites input').length, 0);
+  p.close();
+});

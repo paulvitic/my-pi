@@ -1077,9 +1077,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       bridgedTabId: bridgedTabId,
       // Pending approval proposal (id, name, params, description, expiresAt)
       // or null when no decision is awaiting the user.
-      pendingProposal: publicProposalState(pendingProposal)
+      pendingProposal: publicProposalState(pendingProposal),
+      // Site access policy: sites the agent asked for and was refused (the user
+      // decides in the popup), and sites allowed for this session (read-only).
+      siteRequests: [...siteRequests],
+      allowedOrigins: [...allowedOrigins]
     });
     return false; // Synchronous response
+  }
+
+  if (message.type === 'allow-origin' || message.type === 'dismiss-origin') {
+    // Only the extension's own popup may change site access: never a content
+    // script, another extension, or anything that came from the server.
+    if (!isOwnExtensionPage(sender)) {
+      sendResponse({ success: false, error: 'forbidden' });
+      return false;
+    }
+    const origin = typeof message.origin === 'string' ? message.origin : '';
+    const changed = message.type === 'allow-origin' ? allowSiteRequest(origin) : dismissSiteRequest(origin);
+    sendResponse({ success: changed, ...(changed ? {} : { error: 'unknown-request' }) });
+    return false;
   }
 
   if (message.type === 'approve-proposal') {

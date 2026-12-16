@@ -26,7 +26,7 @@ Conventions: all changes are in the browser extension and its tests; the extensi
 
 ## 5. Documentation and manual check
 
-- [ ] 5.1 Update `docs/browser-control.md` with the `okf-knowledge` skill: replace the known gap "navigate and read-page run without approval" by a short description of the policy (exact origin, current site or allowed for the session, user decides in the extension, nothing saved) and its limits (redirects not re-checked, no saved sites, a blank tab needs the first site allowed); add a line to the agent session service runbook so operators know why the agent may report that a site needs allowing. Verify all links in `docs/` resolve and no private details appear.
+- [x] 5.1 Update `docs/browser-control.md` with the `okf-knowledge` skill: replace the known gap "navigate and read-page run without approval" by a short description of the policy (exact origin, current site or allowed for the session, user decides in the extension, nothing saved) and its limits (redirects not re-checked, no saved sites, a blank tab needs the first site allowed); add a line to the agent session service runbook so operators know why the agent may report that a site needs allowing. Verify all links in `docs/` resolve and no private details appear.
 - [ ] 5.2 Manual check in the real browser, with the agent session service: bridge a tab on one site; ask the agent to open a second site; confirm the agent reports the refusal and asks you to allow it, the popup lists the request and a notification appeared, allowing it and asking again opens the site, and disconnecting then reconnecting clears the permission. Verify the observed behaviour for each step is recorded in the change notes.
 
 ## Workflow follow-up

@@ -87,6 +87,7 @@ The connection manager runs as its own long-lived service. A **browser-control s
 - **Trust boundary unchanged.** The server never approves anything; approval stays in the extension. The code proves possession only, so the session's user identity (D5) is what ties an extension to a person.
 - **Exposure.** Because it listens beyond loopback, it needs TLS and identity from the first version (D1, D2).
 - **Protocol impact.** The extension protocol (pair, command, propose, result) stays largely as it is with a session scope added; the MCP tools stay, moving transport from stdio to HTTP. This is the HTTP transport previously deferred in the browser-control and agent-session work.
+- **Language.** The build change for this redesign also migrates the connection manager (`services/connection-manager`) from JavaScript to TypeScript, per [ADR 004](/decisions/004-typescript-as-project-language.md) (migration order, step 2). The redesign rewrites most of the service anyway (HTTP transport, session registry, per-session routing), so migrating in the same change avoids writing the new code in JavaScript and converting it afterwards. ADR 004 puts the shared wire types (`packages/types`, step 1) first, because the connection manager imports them; that change decides whether it migrates them first as a separate step or as part of its own work. The existing connection-manager tests move to TypeScript with it, and the extension (step 3) is not part of this.
 
 *ADR 003:* this is the situation its reopen triggers describe (concurrent clients, per-agent isolation). The "convert the connection manager into the MCP service rather than wrapping it" decision still holds — the MCP surface stays inside the connection manager, now over HTTP — and the reconsideration is recorded in the ADR 003 addendum (task 2.2).
 
@@ -94,7 +95,7 @@ The connection manager runs as its own long-lived service. A **browser-control s
 
 ### D10: Order of work — Proposed
 
-Decisions and spikes first, then a thin walking skeleton: a Pi-SDK session service for one user (**built** as `add-agent-session-service`, using a per-conversation stdio child; its long-lived HTTP MCP counterpart is the D11 redesign); then a minimal web chat with login and "connect my browser"; the connection-manager redesign of D11 (its own change, after the session service has settled the client side); then a per-user knowledge service when a concrete flow needs it. Small browser-control improvements continue in parallel. The parked popup change waits for the decision on where approvals are shown (popup, chat, or both).
+Decisions and spikes first, then a thin walking skeleton: a Pi-SDK session service for one user (**built** as `add-agent-session-service`, using a per-conversation stdio child; its long-lived HTTP MCP counterpart is the D11 redesign); then a minimal web chat with login and "connect my browser"; the connection-manager redesign of D11 (its own change, after the session service has settled the client side; it includes the connection manager's TypeScript migration); then a per-user knowledge service when a concrete flow needs it. Small browser-control improvements continue in parallel. The parked popup change waits for the decision on where approvals are shown (popup, chat, or both).
 
 ## Spikes
 
@@ -121,4 +122,5 @@ Decisions and spikes first, then a thin walking skeleton: a Pi-SDK session servi
 - Co-host or split (D4) — after S4.
 - Whether the graph database separates users by database or partition — knowledge-service design.
 - Extension distribution route — before any family member is onboarded.
+- Connection-manager migration (D11): whether `packages/types` is migrated first as its own change or inside the redesign change; decided in that change.
 - Browser-control sessions (D11): whether a session is strictly one extension to one conversation (proposed: yes, since one tab cannot take parallel commands) or can be shared; session idle timeout and pairing-code lifetime; whether the code is typed, scanned, or handed over by the app; how the session token reaches the agent's MCP client. All can be settled in the connection-manager redesign change.

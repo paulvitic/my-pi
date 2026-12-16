@@ -16,6 +16,96 @@ const READ_PAGE_LIMITS = { maxTextChars: 20000, maxElements: 300 };
 // They run only after the user accepts a proposal; never as direct commands.
 const MUTATION_ACTIONS = ['write-field', 'select-option', 'set-checkbox', 'click', 'submit'];
 
+// --- Site access policy (add-navigation-origin-policy) ---------------------
+//
+// An address the agent supplies is opened only if its site is the site the
+// bridged tab is on right now, or a site the user allowed during this session.
+// A "site" is an exact origin: scheme + host + port. Everything lives in this
+// process's memory: nothing is persisted, and nothing arrives from the server
+// can change it. Only the popup (the user) or an accepted navigate proposal
+// adds a site.
+
+const MAX_SITE_REQUESTS = 5;
+let allowedOrigins = new Set(); // origins the user allowed for this session
+let siteRequests = []; // origins the agent asked to open and was refused, oldest first
+
+/**
+ * Parse an address the agent supplied. Returns { origin, url } for an http(s)
+ * address, or { error: 'invalid-url' | 'unsupported-scheme', scheme? }.
+ * `url` is the normalised address; navigation uses exactly what was checked.
+ */
+function parseWebUrl(raw) {
+  if (typeof raw !== 'string' || raw.trim() === '') return { error: 'invalid-url' };
+  let u;
+  try {
+    u = new URL(raw.trim());
+  } catch (err) {
+    return { error: 'invalid-url' };
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') {
+    return { error: 'unsupported-scheme', scheme: u.protocol };
+  }
+  return { origin: u.origin, url: u.href };
+}
+
+/** Origin of the page a tab is showing now, or null for blank/internal pages. */
+function currentOriginOf(tab) {
+  const parsed = parseWebUrl(tab && (tab.url || tab.pendingUrl));
+  return parsed.error ? null : parsed.origin;
+}
+
+/**
+ * The rule: allowed when the target's origin is the tab's current origin or one
+ * the user has allowed this session. Returns { allowed, origin } or
+ * { allowed: false, error, origin?, scheme? }.
+ */
+function checkNavigation(rawUrl, tab) {
+  const parsed = parseWebUrl(rawUrl);
+  if (parsed.error) return { allowed: false, error: parsed.error, scheme: parsed.scheme };
+  if (parsed.origin === currentOriginOf(tab) || allowedOrigins.has(parsed.origin)) {
+    return { allowed: true, origin: parsed.origin, url: parsed.url };
+  }
+  return { allowed: false, error: 'origin-not-allowed', origin: parsed.origin };
+}
+
+/** Remember that the agent asked for a site. Returns true when it is a new request. */
+function recordSiteRequest(origin) {
+  const i = siteRequests.indexOf(origin);
+  const isNew = i === -1;
+  if (!isNew) siteRequests.splice(i, 1); // move to the end
+  siteRequests.push(origin);
+  while (siteRequests.length > MAX_SITE_REQUESTS) siteRequests.shift();
+  return isNew;
+}
+
+/** The user allowed a site that was requested. Origins never requested are ignored. */
+function allowSiteRequest(origin) {
+  const i = siteRequests.indexOf(origin);
+  if (i === -1) return false;
+  siteRequests.splice(i, 1);
+  allowedOrigins.add(origin);
+  return true;
+}
+
+/** The user dismissed a request without allowing it. */
+function dismissSiteRequest(origin) {
+  const i = siteRequests.indexOf(origin);
+  if (i === -1) return false;
+  siteRequests.splice(i, 1);
+  return true;
+}
+
+/** End of a session boundary (disconnect, different tab, tab closed): forget everything. */
+function resetSiteAccess() {
+  allowedOrigins = new Set();
+  siteRequests = [];
+}
+
+/** True for messages from this extension's own pages (the popup), never from a tab. */
+function isOwnExtensionPage(sender) {
+  return Boolean(sender) && sender.id === chrome.runtime.id && !sender.tab;
+}
+
 let ws = null;
 let reconnectTimer = null;
 let paired = false;
@@ -97,6 +187,7 @@ function disconnect() {
 
   paired = false;
   pendingCode = null;
+  resetSiteAccess(); // the session is over: nothing stays allowed
 
   chrome.runtime.sendMessage({ type: 'status', connected: false, paired: false }).catch(() => {});
 }
@@ -897,6 +988,7 @@ chrome.runtime.onSuspend?.addListener(() => {
 chrome.tabs.onRemoved.addListener((tabId) => {
   if (tabId === bridgedTabId) {
     bridgedTabId = null;
+    resetSiteAccess();
     chrome.notifications.create({
       type: 'basic',
       iconUrl: 'icon.png',
@@ -953,6 +1045,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'select-tab') {
     chrome.tabs.get(message.tabId)
       .then(() => {
+        if (message.tabId !== bridgedTabId) resetSiteAccess(); // a different tab starts a new session
         bridgedTabId = message.tabId;
         lastSnapshot = null; // snapshot belonged to the previously bridged tab
         sendResponse({ type: 'tab-selected', tabId: message.tabId });

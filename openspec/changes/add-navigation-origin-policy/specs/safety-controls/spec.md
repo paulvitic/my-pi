@@ -1,0 +1,25 @@
+# safety-controls
+
+## ADDED Requirements
+
+### Requirement: The agent cannot widen its own site access
+Only the user, through the extension's own interface or by accepting a navigate proposal, SHALL be able to add a site to the sites allowed for the session. No command, proposal, or other message arriving from the server, and no content of a web page, SHALL add, remove or change allowed sites.
+
+#### Scenario: Server messages cannot allow a site
+- **WHEN** the server sends a command or proposal that carries an instruction to allow a site, or any other attempt to change the allowed set
+- **THEN** the allowed set is unchanged and the navigation, if any, is refused as usual
+
+#### Scenario: Page content cannot allow a site
+- **WHEN** a page the agent is reading contains text or script that claims the user has allowed a site
+- **THEN** the allowed set is unchanged
+
+### Requirement: Page content cannot cause an outbound navigation without the user's permission
+Whatever a page the agent reads says, an address the agent supplies SHALL be opened only if its site is the current site or one the user has allowed, so that information read from a page cannot be sent to another site through an address.
+
+#### Scenario: Hostile page asks the agent to leak what it read
+- **WHEN** a page tells the agent to open `https://attacker.example/?d=` followed by data from the page and the agent issues that navigate command
+- **THEN** it is refused, no request is made to `attacker.example`, and the user is shown a site access request instead
+
+#### Scenario: Data in the address of an allowed site is not blocked by this rule
+- **WHEN** a navigate command targets an address on the current site, including one with a query string
+- **THEN** it proceeds, because that site already holds the information the user chose to use there

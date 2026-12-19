@@ -53,15 +53,19 @@ The agent SHALL use the model already configured for Pi on the host (the model d
 - **THEN** the service reports a clear configuration error and does not accept messages as if it could answer
 
 ### Requirement: Sessions carry user attribution for audit
-Every audit-log entry written by the connection-manager dispatch path while a conversation is active SHALL include the userId of the authenticated user owning that conversation. When identity is disabled, entries record the implicit local user identifier. This extends the existing `action-audit-log` capability without changing its append-only semantics.
+Every audit-log entry written while a conversation is active SHALL include the userId of the authenticated user owning that conversation. When identity is disabled, entries record the anonymous owner (`anonymous-owner`). Audit attribution covers the HTTP API dispatch path; the connection-manager MCP dispatch path inherits attribution via the host's per-run user binding. This extends the existing `action-audit-log` capability without changing its append-only semantics.
 
 #### Scenario: Attributed action logged
-- **WHEN** an authenticated user triggers a browser action through their conversation
+- **WHEN** an authenticated user triggers an action through their conversation
 - **THEN** the audit entry records their userId alongside the correlation identifier
 
 #### Scenario: Attribution absent when identity disabled
-- **WHEN** identity is disabled and a browser action executes
-- **THEN** the audit entry records the implicit local user identifier as before
+- **WHEN** identity is disabled and an action executes
+- **THEN** the audit entry records `anonymous-owner` as before
+
+#### Scenario: Run attributed to authenticated user in production wiring
+- **WHEN** an authenticated request starts a run while identity is enabled in the production startup path
+- **THEN** the run carries the authenticated user's id and the audit hook receives it
 
 ### Requirement: Agent is isolated from the host's personal Pi setup
 The agent session SHALL NOT load the host user's Pi extensions, skills, prompt templates, context files, or MCP servers. Its instructions SHALL come from a service-defined system prompt only.

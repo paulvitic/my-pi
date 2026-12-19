@@ -5,6 +5,9 @@ tags: [my-pi]
 status: stable
 generated: { by: pi/claude-opus-4-6, at: 2026-12-19T12:03:59Z }
 sources:
+  - id: identity-wiring-change
+    resource: ../openspec/changes/wire-identity-startup-in-agent-session/proposal.md
+    title: wire-identity-startup-in-agent-session change (identity startup wiring)
   - id: change-design
     resource: ../openspec/changes/platform-foundations-decisions/design.md
     title: platform-foundations-decisions design (D5-D7, D11)
@@ -22,8 +25,10 @@ sources:
 
 > **Status:** Partially implemented. Only the browser-extension pairing handshake exists
 > today, described below from shipped code. The multi-user identity direction is now
-> **decided** ([ADR 006](/decisions/006-identity-tenancy-and-browser-control-sessions.md)) but **not built**:
-> passkeys, invites, per-user sessions and session-scoped pairing are design, not code.
+> **decided** ([ADR 006](/decisions/006-identity-tenancy-and-browser-control-sessions.md)). Passkeys,
+> invites and per-user sessions are **built** (the identity package plus agent-session startup
+> wiring, behind `IDENTITY_ENABLED=true`, off by default); session-scoped extension pairing remains
+> design, not code.
 >
 > **Sources:** `services/connection-manager/index.js`,
 > `openspec/specs/safety-controls/spec.md`, and the `platform-foundations-decisions`
@@ -83,13 +88,13 @@ The following items were decided in ADR 006 and are now implemented in the ident
 | Area | Implementation | Status |
 |---|---|---|
 | User identity | Passkeys with one-time invite links; no passwords, no email service ([ADR 006](/decisions/006-identity-tenancy-and-browser-control-sessions.md) D5) | ✅ Built: WebAuthn registration + assertion via `@simplewebauthn/server`; opaque session tokens stored as SHA-256 hashes |
-| Tenancy rule | Nothing may assume a single user: per-user routing, per-user audit logs, knowledge scope enforced inside the service (D6) | ⚠️ Partially built: userId flows through identity package; session scoping and audit attribution deferred to next phase |
+| Tenancy rule | Nothing may assume a single user: per-user routing, per-user audit logs, knowledge scope enforced inside the service (D6) | ⚠️ Partially built: userId flows end-to-end in the agent-session service (conversation ownership + attributed audit log); cross-service session scoping still ahead |
 | Extension pairing | Web app hands the extension a session pairing token via `externally_connectable` (D7) | 📋 Deferred: spike S2 required for LAN cert setup before exposing to non-local devices |
 | Browser-control sessions | Always-on connection manager; per-user, per-session one-time short-lived pairing codes (D11) | 📋 Deferred: current single-session service kept until client side settles |
 
 **Package location**: `packages/identity/` — pure domain logic with injected DatabaseAdapter.
 **Database**: PostgreSQL 16+ (dev/test via Docker Compose). Schema: users, passkey_credentials, sessions, invites.
-**Env vars**: `IDENTITY_ENABLED`, `DATABASE_URL`. See [Identity Service docs](/identity-service.md) when available.
+**Env vars**: `IDENTITY_ENABLED`, `DATABASE_URL` (and optional `IDENTITY_ORIGIN`). Startup wiring is live — see [Identity Service docs](/identity-service.md).
 
 ### Still Not Decided
 

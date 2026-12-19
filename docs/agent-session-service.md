@@ -80,8 +80,12 @@ browser tools are reported unavailable and plain conversation still works; set
   carries on. If you decline or miss it, the agent says so and waits for you to tell it.
 - The service listens on loopback only and rejects requests from other web pages (Host, Origin and
   content-type checks, no cross-origin headers, a content security policy on the page).
-- Conversations are held in memory only; there is no login, no second user, no queue for the
-  model, no provider keys, no TLS and no remote access. Those belong to later work.
+- Passkey login is available behind `IDENTITY_ENABLED=true` (off by default): with it on,
+  protected endpoints require a bearer token issued through the WebAuthn flow and each run is
+  attributed to its authenticated user. See [Identity Service docs](/identity-service.md).
+- Conversations are held in memory only; beyond the optional identity login above there is no
+  second user, no queue for the model, no provider keys, no TLS and no remote access. Those
+  belong to later work.
 
 ## Checks
 

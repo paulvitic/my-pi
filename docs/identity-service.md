@@ -62,8 +62,8 @@ The `DatabaseAdapter` interface isolates persistence from domain logic. Two impl
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `IDENTITY_ENABLED` | `false` | Feature flag; when false, auth middleware is full passthrough |
-| `DATABASE_URL` | — | Postgres connection string (required when identity enabled) |
+| `IDENTITY_ENABLED` | `false` | Feature flag read by the auth middleware and auth routes. ⚠️ **Not yet read at service startup**: `src/index.ts` never constructs the adapter or mounts `authRoutes`, so setting it has no effect until the startup-wiring follow-up lands. |
+| `DATABASE_URL` | dev default baked in | Postgres connection string (used by `migrate:identity` and `mint-invite`) |
 
 ### Rate Limiting
 

@@ -72,6 +72,19 @@ function checkNavigation(rawUrl, tab) {
   return { allowed: false, error: 'origin-not-allowed', origin: parsed.origin };
 }
 
+// A request notification carries the same two choices as the popup. Its id names the
+// origin, and a button press is honoured only for a request that is still pending.
+const SITE_NOTIFICATION_PREFIX = 'site-request:';
+const siteNotificationId = (origin) => SITE_NOTIFICATION_PREFIX + origin;
+
+function clearSiteNotification(origin) {
+  try {
+    chrome.notifications.clear?.(siteNotificationId(origin));
+  } catch (err) {
+    // Nothing to clear.
+  }
+}
+
 // Navigate commands waiting for the user's decision, by origin.
 const siteWaiters = new Map(); // origin -> Set of { settle(decision) }
 
@@ -108,7 +121,9 @@ function recordSiteRequest(origin) {
   siteRequests.push(origin);
   while (siteRequests.length > MAX_SITE_REQUESTS) {
     // A request that falls off the list can no longer be decided: end its waiters.
-    settleSiteWaiters(siteRequests.shift(), 'ended');
+    const dropped = siteRequests.shift();
+    clearSiteNotification(dropped);
+    settleSiteWaiters(dropped, 'ended');
   }
   return isNew;
 }
@@ -119,6 +134,7 @@ function allowSiteRequest(origin) {
   if (i === -1) return false;
   siteRequests.splice(i, 1);
   allowedOrigins.add(origin);
+  clearSiteNotification(origin);
   settleSiteWaiters(origin, 'allowed');
   return true;
 }
@@ -128,12 +144,14 @@ function dismissSiteRequest(origin) {
   const i = siteRequests.indexOf(origin);
   if (i === -1) return false;
   siteRequests.splice(i, 1);
+  clearSiteNotification(origin);
   settleSiteWaiters(origin, 'dismissed');
   return true;
 }
 
 /** End of a session boundary (disconnect, different tab, tab closed): forget everything. */
 function resetSiteAccess() {
+  for (const origin of siteRequests) clearSiteNotification(origin);
   allowedOrigins = new Set();
   siteRequests = [];
   for (const origin of [...siteWaiters.keys()]) settleSiteWaiters(origin, 'ended');
@@ -704,11 +722,14 @@ async function executeNavigate(tab, params, { userApproved = false } = {}) {
       // is sent to the new site unless the user allows it.
       const isNew = recordSiteRequest(verdict.origin);
       if (isNew) {
-        chrome.notifications.create({
+        chrome.notifications.create(siteNotificationId(verdict.origin), {
           type: 'basic',
           iconUrl: 'icon.png',
           title: 'The assistant wants to open a site',
-          message: `${verdict.origin} — open the extension to allow or dismiss.`
+          message: `${verdict.origin} — choose below, or open the extension.`,
+          buttons: [{ title: 'Allow for this session' }, { title: 'Not now' }],
+          // Stays until acted on: it is the way to answer while the popup is closed.
+          requireInteraction: true
         });
       }
       const decision = await waitForSiteDecision(verdict.origin);
@@ -1100,6 +1121,34 @@ chrome.runtime.onSuspend?.addListener(() => {
   // script from the top when the SW wakes, so module-level state (including
   // bridgedTabId) returns to its default of null. The user must re-select a
   // tab after wake; the popup shows "No tab selected" until then.
+});
+
+/**
+ * Decide a site access request from its notification. Only ids this extension created for a
+ * request that is still pending are honoured, and only through the functions the popup uses.
+ */
+function handleSiteNotificationButton(notificationId, buttonIndex) {
+  if (typeof notificationId !== 'string' || !notificationId.startsWith(SITE_NOTIFICATION_PREFIX)) return;
+  const origin = notificationId.slice(SITE_NOTIFICATION_PREFIX.length);
+  if (!siteRequests.includes(origin)) {
+    clearSiteNotification(origin); // stale: decided elsewhere already
+    return;
+  }
+  if (buttonIndex === 0) allowSiteRequest(origin);
+  else if (buttonIndex === 1) dismissSiteRequest(origin);
+}
+
+chrome.notifications.onButtonClicked?.addListener(handleSiteNotificationButton);
+
+// Clicking the body of the notification brings up the popup where the browser allows it.
+chrome.notifications.onClicked?.addListener((notificationId) => {
+  if (typeof notificationId !== 'string' || !notificationId.startsWith(SITE_NOTIFICATION_PREFIX)) return;
+  try {
+    const opened = chrome.action?.openPopup?.();
+    if (opened && typeof opened.catch === 'function') opened.catch(() => {});
+  } catch (err) {
+    // The browser may require the popup to be opened by the user: the notification buttons still work.
+  }
 });
 
 /**

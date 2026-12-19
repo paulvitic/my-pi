@@ -81,7 +81,19 @@ The extension SHALL show each pending site access request in its popup with the 
 
 #### Scenario: User is notified when the popup is closed
 - **WHEN** a request is recorded while the popup is not open
-- **THEN** the user receives a notification that the assistant wants to open the site and is waiting
+- **THEN** the user receives a notification that names the site and stays until acted on, with the same two choices as the popup: allow for this session, or not now
+
+#### Scenario: Deciding from the notification
+- **WHEN** the user chooses *Allow for this session* or *Not now* on a notification
+- **THEN** that request is decided exactly as if it had been decided in the popup, and the notification is removed
+
+#### Scenario: A decision elsewhere removes the notification
+- **WHEN** a request is decided in the popup, replaced by newer requests, or ended by the session ending
+- **THEN** its notification is removed
+
+#### Scenario: A notification cannot decide anything else
+- **WHEN** a notification choice arrives for a request that is no longer pending, or for any notification the extension did not create for a request
+- **THEN** nothing is allowed or changed
 
 ### Requirement: Allowed sites last only for the session
 The set of sites allowed by the user SHALL be kept in the extension's memory only and SHALL be cleared, together with any pending requests, when the user disconnects, when a different tab is bridged, when the bridged tab is closed, and whenever the extension restarts. It SHALL NOT be written to storage and SHALL NOT be sent to the server.

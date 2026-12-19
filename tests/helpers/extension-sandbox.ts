@@ -29,12 +29,18 @@ export interface Ext {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   api: Record<string, any>;
   tabs: Record<number, TabInfo | undefined>;
-  calls: { tabsUpdate: Record<string, unknown>[]; executeScript: number; notifications: Record<string, unknown>[]; storage: number };
+  calls: { tabsUpdate: Record<string, unknown>[]; executeScript: number; notifications: Record<string, unknown>[]; cleared: string[]; storage: number };
   sent: Record<string, unknown>[];
   /** Deliver a message to the extension's runtime.onMessage handlers, as the popup (or anyone else) would. */
   runtimeMessage(message: Record<string, unknown>, sender?: Record<string, unknown>): Promise<unknown>;
   /** Fire the tab-removed listeners. */
   closeTab(tabId: number): void;
+  /** Press a button on a notification, as the user would. */
+  notificationButton(id: string, index: number): void;
+  /** Click the body of a notification. */
+  notificationClick(id: string): void;
+  /** Times the extension asked the browser to open its popup. */
+  popupOpens: () => number;
   /** Normalise objects from the sandbox's realm for deep equality. */
   plain<T = unknown>(value: unknown): T;
 }
@@ -60,7 +66,10 @@ export interface SandboxOptions {
 
 export function createExtension(options: SandboxOptions = {}): Ext {
   const tabs: Record<number, TabInfo | undefined> = { ...(options.tabs ?? {}) };
-  const calls: Ext['calls'] = { tabsUpdate: [], executeScript: 0, notifications: [], storage: 0 };
+  const calls: Ext['calls'] = { tabsUpdate: [], executeScript: 0, notifications: [], cleared: [], storage: 0 };
+  let popupOpens = 0;
+  const buttonListeners: ((id: string, i: number) => void)[] = [];
+  const clickListeners: ((id: string) => void)[] = [];
   const sent: Ext['sent'] = [];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const messageHandlers: any[] = [];
@@ -92,7 +101,18 @@ export function createExtension(options: SandboxOptions = {}): Ext {
         return options.onScript ? options.onScript(injection) : [{ result: { detected: false } }];
       },
     },
-    notifications: { create: (o: Record<string, unknown>) => calls.notifications.push(o) },
+    notifications: {
+      // create(options) or create(id, options), like the real API
+      create: (a: unknown, b?: Record<string, unknown>) => {
+        calls.notifications.push(typeof a === 'string' ? { id: a, ...b } : (a as Record<string, unknown>));
+      },
+      clear: (id: string) => {
+        calls.cleared.push(id);
+      },
+      onButtonClicked: { addListener: (fn: (id: string, i: number) => void) => buttonListeners.push(fn) },
+      onClicked: { addListener: (fn: (id: string) => void) => clickListeners.push(fn) },
+    },
+    action: { openPopup: () => { popupOpens++; return Promise.resolve(); } },
     // Any use of persistent storage is recorded; the policy must never touch it.
     storage: new Proxy({}, { get: () => { calls.storage++; return { get: async () => ({}), set: async () => {} }; } }),
   };
@@ -134,6 +154,13 @@ export function createExtension(options: SandboxOptions = {}): Ext {
     closeTab: (tabId) => {
       for (const l of removedListeners) l(tabId);
     },
+    notificationButton: (id, index) => {
+      for (const l of buttonListeners) l(id, index);
+    },
+    notificationClick: (id) => {
+      for (const l of clickListeners) l(id);
+    },
+    popupOpens: () => popupOpens,
     plain: <T>(v: unknown): T => JSON.parse(JSON.stringify(v)) as T,
   };
 }

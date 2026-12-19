@@ -75,8 +75,9 @@ browser tools are reported unavailable and plain conversation still works; set
   offers no way to approve.
 - The agent may open only the site the tab is already on, or sites you allow for the session
   ([Site Access Policy](/browser-control.md#site-access-policy)). When it wants another site, the
-  extension lists it and a notification appears; click *Allow for this session* within a minute and
-  the agent carries on. If you decline or miss it, the agent says so and waits for you to tell it.
+  extension lists it and a notification with *Allow for this session* and *Not now* buttons appears;
+  click *Allow for this session*, in the notification or the popup, within a minute and the agent
+  carries on. If you decline or miss it, the agent says so and waits for you to tell it.
 - The service listens on loopback only and rejects requests from other web pages (Host, Origin and
   content-type checks, no cross-origin headers, a content security policy on the page).
 - Conversations are held in memory only; there is no login, no second user, no queue for the

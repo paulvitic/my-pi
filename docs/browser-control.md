@@ -149,7 +149,9 @@ limits `navigate`:
   **you allowed during this session**. Only `http` and `https` addresses are ever opened.
 - Anything else is held until you decide, and nothing is sent to the new site before you do. The
   popup lists the request ("The assistant wants to open …") with *Allow for this session* and
-  *Not now*, and a notification appears if the popup is closed. The agent's call waits up to a
+  *Not now*, and a notification with the same two buttons appears (it stays until you act, so you can
+  answer without opening the popup; the notification is only a shortcut and decides nothing else).
+  The agent's call waits up to a
   minute, like a proposal: if you allow the site it opens and the agent carries on in the same turn.
   If you decline, or do not decide in time, the agent is told which, and, after a timeout, that you
   must allow the site in the extension and say so before it tries again (the request stays listed).

@@ -42,13 +42,9 @@ my-pi/
 
 ## Quick Start
 
-### Prerequisites
+See **[Quick Start Guide](docs/quick-start.md)** for complete instructions on running all services, database containers, and testing scenarios.
 
-- Node.js 22+ (managed by [mise](https://mise.jdx.dev/))
-- pnpm 9+ (installed via mise)
-- Chrome browser for loading the extension
-
-### Setup
+**Most common commands:**
 
 ```bash
 # Install dependencies
@@ -57,29 +53,22 @@ pnpm install
 # Run tests
 pnpm test
 
-# Start the connection manager server
-pnpm dev:server
+# Start agent session service (simplest option)
+pnpm start:agent
+# Chat page: http://127.0.0.1:8787
 
-# In another terminal, run end-to-end demo
-pnpm demo
+# For full stack with identity enabled:
+docker compose -f docker-compose.dev.yml up -d
+pnpm migrate:identity
+IDENTITY_ENABLED=true DATABASE_URL=postgres://my_pi:dev_only_not_secret@localhost:5432/my_pi_identity pnpm start:agent
 ```
 
-### Loading the Extension
-
-1. Open Chrome and navigate to `chrome://extensions/`
-2. Enable "Developer mode" (top right)
-3. Click "Load unpacked"
-4. Select the `packages/browser-extension/` directory
-5. The extension will connect to `ws://127.0.0.1:8765` automatically
-
-### Configuration
-
-Default pairing token: `dev-token-12345`
-
-Set via environment variable:
-```bash
-PAIRING_TOKEN=your-token pnpm dev:server
-```
+The Quick Start guide covers:
+- Running services without vs. with authentication
+- Setting up the Postgres development container
+- Applying database migrations and minting invite tokens
+- Testing browser control with the Chrome extension
+- Troubleshooting common issues
 
 ## Project Structure
 

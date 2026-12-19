@@ -2,6 +2,11 @@
 
 ## 2026-12-20
 
+* **Creation**: Added [Quick Start](/quick-start.md) runbook covering how to start all my-pi services and database containers
+  for local development. Covers three scenarios: agent-only (no identity), full stack with identity enabled, and connection
+  manager + extension testing. Includes commands reference, environment variables table, and troubleshooting section.
+  Updated root README to link to this guide instead of duplicating setup instructions.
+
 * **Update**: `add-user-identity-and-beta-access` change implementation in progress. Identity core package complete:
   domain types, DatabaseAdapter contract (in-memory + PostgreSQL), WebAuthn verification via @simplewebauthn/server,
   opaque session tokens, invite mint/consume with audit logging, sliding-window rate limiter, migration runner.

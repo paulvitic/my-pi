@@ -19,6 +19,7 @@ Only the Connection Manager and Browser Extension exist today. Concepts marked
 
 ## Implementation
 
+- [Quick Start](/quick-start.md) — how to start all services and database containers for local development
 - [Browser Control](/browser-control.md) — the WebSocket server, Chrome MV3 extension and MCP surface that work today, and how to run them
 - [Agent Session Service](/agent-session-service.md) — the local chat service on the Pi SDK, with the browser tools, and how to run it
 - [Identity Service](/identity-service.md) — package structure, adapter contract, deployment requirements, and rate-limit configuration

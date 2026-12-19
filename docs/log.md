@@ -1,5 +1,12 @@
 # Vault Update Log
 
+## 2026-12-19
+
+* **Update**: Archive-time sync for `add-navigation-origin-policy`. The Site Access Policy section of
+  [browser-control](/browser-control.md) and the service runbook were written with the change; added
+  its archived change as a source, and noted the policy in the extension's responsibilities in
+  [architecture](/architecture.md). No other page described behaviour the change made untrue.
+
 ## 2026-12-14
 
 * **Update**: Documented the navigation site access policy in [browser-control](/browser-control.md)

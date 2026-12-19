@@ -3,6 +3,7 @@ type: Reference
 title: "Architecture Overview"
 tags: [my-pi]
 status: stable
+generated: { by: pi/claude-opus-4-6, at: 2026-12-19T12:03:59Z }
 ---
 
 # Architecture Overview
@@ -10,11 +11,14 @@ status: stable
 > **Status:** Describes the current POC plus forward-looking direction.
 >
 > Only the Connection Manager, the Browser Extension and a single-user Agent Session Service
-> exist today. Multi-user Session Management (identity) and the Knowledge MCP are named in
-> [proposal.md](../openspec/changes/archive/2026-12-13-project-restructure-and-documentation/proposal.md)
-> as future concerns but have no design, spec, or implementation. Nothing in the "Future"
-> sections is committed work — treat them as placeholders that a later OpenSpec change
-> must decide, not as a roadmap.
+> exist today. The multi-user direction is now **decided on paper** — identity (passkeys with
+> one-time invites), tenancy (per-user scope enforced inside services), browser-control
+> sessions, deployment/domain/network and inference routing — in
+> [ADR 005](/decisions/005-deployment-domain-and-network.md),
+> [ADR 006](/decisions/006-identity-tenancy-and-browser-control-sessions.md) and
+> [ADR 007](/decisions/007-inference-routing-provider-keys-and-privacy.md) (from the
+> `platform-foundations-decisions` change). None of it is built. The Knowledge MCP still has
+> no design beyond the D6 tenancy principle; its service design remains future work.
 >
 > There is no separate browser-control service: [ADR 003](/decisions/003-browser-control-evolution.md)
 > decided the MCP surface goes **inside** the existing connection manager.
@@ -74,7 +78,8 @@ An AI agent platform composed of specialized services that work together to prov
 **Purpose:** Execute browser commands in the user's logged-in browser session.
 
 **Responsibilities:**
-- Connect to Connection Manager via WebSocket
+- Connect to the Connection Manager via WebSocket (server URL configurable under
+  [ADR 006](/decisions/006-identity-tenancy-and-browser-control-sessions.md) D7; hard-coded to loopback today)
 - Execute commands in active browser tab:
   - Direct: `navigate`, `read-field`, `read-page` (visible text + numbered interactive elements)
   - Approved proposals only: `write-field`, `select-option`, `set-checkbox`, `click`, `submit`
@@ -102,30 +107,40 @@ See the [runbook](/agent-session-service.md).
 
 **Current Status:** ✅ Implemented (single user, local only; no login, queue, provider keys or
 remote access). Each conversation starts its own Connection Manager process, so the pairing code
-changes per conversation; an always-on, session-scoped connection manager is a recorded design
-direction, not built.
+changes per conversation. The always-on, session-scoped redesign is recorded as a decision and
+direction ([ADR 006](/decisions/006-identity-tenancy-and-browser-control-sessions.md), D11), not built.
 
 **Technology:** TypeScript on Node.js (native type stripping), Pi SDK, `node:http`; chat page in
 TypeScript compiled with `tsc` only.
 
 ### 3. Session Management Service (Future)
 
-**Purpose:** Manage user sessions and authentication state across services (identity and
-multi-user concerns; the single-user conversation host above does not cover these).
+**Purpose:** Manage user identity and authentication state across services (the
+single-user conversation host above does not cover these).
 
-**Responsibilities:**
-- User identity and authentication
-- Session persistence and recovery
-- Multi-device session coordination
-- Integration with external IdP (Identity Provider)
+**Decided direction** ([ADR 006](/decisions/006-identity-tenancy-and-browser-control-sessions.md), D5/D6):
+- Passkeys with one-time invite links; no passwords, no email service to operate
+- Per-user tenancy: nothing may assume a single user; routing, audit logs and knowledge
+  scope are per user, enforced inside services
+- Browser-control sessions tie an authenticated user to their extension
 
-**Status:** 📋 Planned (future change)
+**Still open:** where sessions persist, token lifetimes, agent credentials beyond the
+session bearer token.
 
-**Technology:** TBD (likely Node.js + Postgres)
+**Status:** 📋 Decided on paper, not built (future change)
+
+**Technology:** TBD (likely Node.js + Postgres per [ADR 002](/decisions/002-database-choice.md))
 
 ### 4. Knowledge MCP Service (Future)
 
-**Purpose:** Provide knowledge retrieval and storage capabilities via Model Context Protocol.
+**Purpose:** Provide per-user knowledge retrieval and storage capabilities via Model
+Context Protocol.
+
+**Decided constraint** ([ADR 006](/decisions/006-identity-tenancy-and-browser-control-sessions.md), D6):
+the store is scoped per user with the scope enforced *inside the service* — never by
+trusting the agent or a query it composes. A raw query MCP (e.g. raw Cypher) is not exposed
+to family users; the tool surface is narrow (search, ingest). Whether Neo4j separates users
+by database or partition is left to this service's design.
 
 **Responsibilities:**
 - Store and retrieve knowledge graphs
@@ -133,7 +148,7 @@ multi-user concerns; the single-user conversation host above does not cover thes
 - Integration with Neo4j for graph queries
 - Expose knowledge tools via MCP
 
-**Status:** 📋 Planned (future change)
+**Status:** 📋 Planned (future change); no design beyond the D6 tenancy principle yet
 
 **Technology:** Node.js + Neo4j, MCP protocol
 

@@ -106,6 +106,22 @@ Decisions and spikes first, then a thin walking skeleton: a Pi-SDK session servi
 | S3 | Does the Pi SDK scope credentials per session, and can a session use a streamable-HTTP MCP server owned by another process? | D8, D9, D10 |
 | S4 | For one realistic browser-control task on the local model: prompt tokens, wall time, GPU and RAM use; what happens to latency when a second user's request interleaves? | D4, D8 |
 
+### Spike outcomes (recorded 2026-12-19)
+
+- **S1 — deferred (needs owner action).** Requires router admin access and a Cloudflare
+  zone-scoped token; cannot be run from this environment. Checklist recorded in ADR 005;
+  D2 mechanics stay Proposed until it runs.
+- **S2 — deferred (needs owner action).** Requires a LAN device with the extension loaded
+  and an HTTPS origin serving the app; cannot be run from this environment. Checklist
+  recorded in ADR 006; D5/D7 stay Proposed until it runs.
+- **S3 — deferred (needs a running multi-process setup).** The client side of D11 (per-session
+  credentials, externally owned streamable-HTTP MCP) is only meaningful once the always-on
+  connection manager exists; deferring until that change is scoped. Known already: tool
+  allowlists, isolation flags and inline MCP configuration work per session (from
+  `add-agent-session-service`).
+- **S4 — deferred (needs the inference hardware under load).** Measurement requires the GPU
+  box and a realistic task run; D4 and the D8 scheduling proposal stay open until it runs.
+
 ## Risks / Trade-offs
 
 - **[Provisional decisions read as settled]** → every decision carries a status; ADRs repeat it; spikes are named.

@@ -6,6 +6,27 @@
   [browser-control](/browser-control.md) and the service runbook were written with the change; added
   its archived change as a source, and noted the policy in the extension's responsibilities in
   [architecture](/architecture.md). No other page described behaviour the change made untrue.
+* **Creation**: Added [ADR 005](/decisions/005-deployment-domain-and-network.md) (LAN first but designed for remote;
+  `myhelpers.app` DNS-only + DNS-challenge wildcard cert pending spike S1; remote-access path deferred with trade-offs
+  recorded; hosting topology open pending measurement S4) and [ADR 007](/decisions/007-inference-routing-provider-keys-and-privacy.md)
+  (per-user provider setting, shared local-model queue with proposed turn-hold scheduling, provider-key handling rules,
+  per-conversation provider disclosure, optional site restrictions and spend caps). Both from the
+  `platform-foundations-decisions` change design (D1–D4, D8–D9).
+* **Creation**: Added [ADR 006](/decisions/006-identity-tenancy-and-browser-control-sessions.md) (passkeys with one-time invites — Proposed
+  pending S2; per-user tenancy rule — Accepted as a principle; web-app-driven extension pairing — Proposed pending S2;
+  always-on connection manager with browser-control sessions — Proposed). Recorded the ADR 003 re-examination: it stands.
+* **Update**: [ADR 003](/decisions/003-browser-control-evolution.md) addendum recording the multi-user re-examination
+  (D6/D11): stands, MCP surface stays inside the connection manager. [ADR 004](/decisions/004-typescript-as-project-language.md)
+  note: the connection-manager TypeScript migration rides with the D11 redesign change.
+* **Update**: [Auth Model](/auth-model.md) rewritten around the decision: pairing code properties unchanged, but the
+  "Not Yet Decided" table now splits into "Decided, Not Yet Built (ADR 006)" and genuinely open items (agent credentials,
+  RBAC scopes, IdP, compliance, extension distribution).
+* **Update**: [Architecture Overview](/architecture.md) status block and Future sections now reference ADRs 005–007;
+  Session Management and Knowledge MCP sections state what is decided (identity shape, D6 tenancy constraint) vs still open.
+* **Decision**: Spikes S1–S4 explicitly deferred with reasons and run-checklists recorded (S1, S2 in
+  [ADR 005](/decisions/005-deployment-domain-and-network.md) and [ADR 006](/decisions/006-identity-tenancy-and-browser-control-sessions.md);
+  S3, S4 in the change design). All four need owner actions or hardware not available to the agent;
+  no decision status was advanced on their account.
 
 ## 2026-12-14
 

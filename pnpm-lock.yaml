@@ -35,7 +35,7 @@ importers:
   packages/identity:
     dependencies:
       '@simplewebauthn/server':
-        specifier: ^13.0.0
+        specifier: ^13.3.3
         version: 13.3.3
     devDependencies:
       '@types/node':

@@ -12,10 +12,10 @@
 
 ## 2. Core auth domain logic
 
-- [ ] 2.1 Implement challenge generation and expiry tracking in `src/auth.ts`. Store pending challenges in memory (Map<challengeId, {userId?, createdAt}>). Add single-use + 5-minute TTL enforcement. Write unit tests for expiry and replay rejection. Verify: tests pass.
-- [ ] 2.2 Integrate `@simplewebauthn/server` for signature verification in `src/auth.ts`. Accept attestation in "none" mode. Map WebAuthn response to stored public key verification. Write integration test using `@simplewebauthn/browser` mock or recorded fixtures. Verify: valid signature accepted; tampered signature rejected.
-- [ ] 2.3 Implement opaque session token issuance and validation (`createSession`, `validateSession`, `revokeSession`). Token = 256-bit random hex. Store SHA-256 hash in DB. Sliding expiration on validate. Write unit tests with in-memory adapter. Verify: token issued → validated → revoked sequence works; expired token rejected.
-- [ ] 2.4 Expose `verifyBearerToken(token, adapter): Promise<UserContext>` in `src/verify.ts`. Returns `{ userId, displayName }` or throws AuthError. This is the public API for consuming services. Write tests confirming it delegates to adapter.validateSession and maps errors correctly. Verify: tests pass.
+- [x] 2.1 Implement challenge generation and expiry tracking in `src/auth.ts`. Store pending challenges in memory (Map<challengeId, {userId?, createdAt}>). Add single-use + 5-minute TTL enforcement. Write unit tests for expiry and replay rejection. Verify: tests pass.
+- [x] 2.2 Integrate `@simplewebauthn/server` for signature verification in `src/auth.ts`. Accept attestation in "none" mode. Map WebAuthn response to stored public key verification. Write integration test using `@simplewebauthn/browser` mock or recorded fixtures. Verify: valid signature accepted; tampered signature rejected.
+- [x] 2.3 Implement opaque session token issuance and validation (`createSession`, `validateSession`, `revokeSession`). Token = 256-bit random hex. Store SHA-256 hash in DB. Sliding expiration on validate. Write unit tests with in-memory adapter. Verify: token issued → validated → revoked sequence works; expired token rejected.
+- [x] 2.4 Expose `verifyBearerToken(token, adapter): Promise<UserContext>` in `src/verify.ts`. Returns `{ userId, displayName }` or throws AuthError. This is the public API for consuming services. Write tests confirming it delegates to adapter.validateSession and maps errors correctly. Verify: tests pass.
 
 ## 3. Invite system
 

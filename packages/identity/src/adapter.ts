@@ -1,4 +1,4 @@
-import type { User, PasskeyCredential, Invite } from './domain.js';
+import type { User, PasskeyCredential, Invite } from './domain.ts';
 
 /**
  * Database adapter contract for identity persistence.

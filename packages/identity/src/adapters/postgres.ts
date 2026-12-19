@@ -1,7 +1,7 @@
 import * as crypto from 'node:crypto';
 import pg from 'pg';
-import type { DatabaseAdapter } from '../adapter.js';
-import type { User, PasskeyCredential, Invite } from '../domain.js';
+import type { DatabaseAdapter } from '../adapter.ts';
+import type { User, PasskeyCredential, Invite } from '../domain.ts';
 
 /**
  * PostgreSQL-backed DatabaseAdapter for production use.

@@ -3,7 +3,7 @@ type: Runbook
 title: "Agent Session Service"
 tags: [my-pi]
 status: stable
-generated: { by: pi/claude-sonnet-5-5, at: 2026-12-13T18:30:00Z }
+generated: { by: pi/claude-sonnet-5-5, at: 2026-12-14T16:00:00Z }
 sources:
   - id: service
     resource: ../services/agent-session/src/index.ts
@@ -73,6 +73,11 @@ browser tools are reported unavailable and plain conversation still works; set
   credentials. Reading pages and opening pages happen directly; every change to a page is a
   proposal the user must accept in the extension popup. The chat page says when it is waiting and
   offers no way to approve.
+- The agent may open only the site the tab is already on, or sites you allow for the session
+  ([Site Access Policy](/browser-control.md#site-access-policy)). When it wants another site, the
+  extension lists it and a notification with *Allow for this session* and *Not now* buttons appears;
+  click *Allow for this session*, in the notification or the popup, within a minute and the agent
+  carries on. If you decline or miss it, the agent says so and waits for you to tell it.
 - The service listens on loopback only and rejects requests from other web pages (Host, Origin and
   content-type checks, no cross-origin headers, a content security policy on the page).
 - Conversations are held in memory only; there is no login, no second user, no queue for the

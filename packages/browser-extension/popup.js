@@ -33,6 +33,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const tabList = document.getElementById('tab-list');
   const tabEntries = document.getElementById('tab-entries');
   const noTabSelected = document.getElementById('no-tab-selected');
+  // Site access (may be absent in test harnesses that predate it)
+  const siteRequestsEl = document.getElementById('site-requests');
+  const siteRequestEntries = document.getElementById('site-request-entries');
+  const allowedSitesEl = document.getElementById('allowed-sites');
+  const allowedSiteEntries = document.getElementById('allowed-site-entries');
   const approvalPanel = document.getElementById('approval-panel');
   const proposalDescription = document.getElementById('proposal-description');
   const proposalTarget = document.getElementById('proposal-target');
@@ -78,6 +83,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (response) {
         const wasConnectedAndPaired = currentStatus.connected && currentStatus.paired;
+        if (response.startedAt && currentStatus.startedAt && response.startedAt !== currentStatus.startedAt) {
+          console.warn('[Popup] the extension background restarted; in-memory state was reset');
+        }
         currentStatus = response;
         const nowConnectedAndPaired = currentStatus.connected && currentStatus.paired;
 
@@ -112,9 +120,89 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   /**
+   * Site access: the addresses the assistant asked to open and was refused, with
+   * Allow / Not now, and (read-only) the sites already allowed for this session.
+   * Origins are shown as text only, never as HTML.
+   */
+  let lastSiteRenderKey = null;
+  function renderSiteAccess() {
+    if (!siteRequestsEl || !allowedSitesEl || !siteRequestEntries || !allowedSiteEntries) return;
+    const requests = Array.isArray(currentStatus.siteRequests) ? currentStatus.siteRequests : [];
+    const allowed = Array.isArray(currentStatus.allowedOrigins) ? currentStatus.allowedOrigins : [];
+
+    // The popup polls every second. Rebuilding the buttons each time would replace the element
+    // under the user's pointer between mouse-down and mouse-up, and the click would be lost.
+    const key = JSON.stringify([requests, allowed]);
+    if (key === lastSiteRenderKey) return;
+    lastSiteRenderKey = key;
+
+    siteRequestEntries.textContent = '';
+    for (const origin of requests) {
+      const row = document.createElement('div');
+      row.className = 'site-request';
+
+      const label = document.createElement('div');
+      label.className = 'site-origin';
+      label.textContent = origin;
+      row.appendChild(label);
+
+      const buttons = document.createElement('div');
+      buttons.className = 'btn-row';
+      const allow = document.createElement('button');
+      allow.className = 'btn-accept';
+      allow.textContent = 'Allow for this session';
+      allow.addEventListener('click', () => decideSite('allow-origin', origin));
+      const dismiss = document.createElement('button');
+      dismiss.className = 'btn-reject';
+      dismiss.textContent = 'Not now';
+      dismiss.addEventListener('click', () => decideSite('dismiss-origin', origin));
+      buttons.appendChild(allow);
+      buttons.appendChild(dismiss);
+      row.appendChild(buttons);
+      siteRequestEntries.appendChild(row);
+    }
+    if (requests.length > 0) siteRequestsEl.classList.remove('hidden');
+    else siteRequestsEl.classList.add('hidden');
+
+    allowedSiteEntries.textContent = '';
+    for (const origin of allowed) {
+      const item = document.createElement('li');
+      item.textContent = origin;
+      allowedSiteEntries.appendChild(item);
+    }
+    if (allowed.length > 0) allowedSitesEl.classList.remove('hidden');
+    else allowedSitesEl.classList.add('hidden');
+  }
+
+  async function decideSite(type, origin) {
+    const allowing = type === 'allow-origin';
+    let response;
+    try {
+      response = await chrome.runtime.sendMessage({ type, origin });
+    } catch (err) {
+      console.error('Failed to send site decision:', err);
+      response = { success: false, error: 'unreachable' };
+    }
+    // Say what happened: a silent miss looks exactly like a click that was never registered.
+    if (response && response.success) {
+      showDecisionFeedback(allowing ? 'success' : 'rejected', allowing ? `Allowed ${origin} for this session.` : `Dismissed ${origin}.`);
+    } else {
+      const why = {
+        'unknown-request': 'that request is no longer waiting (it timed out, was replaced, or the extension restarted)',
+        forbidden: 'the extension refused the message',
+        unreachable: 'the extension did not answer'
+      }[response && response.error] || 'unknown reason';
+      console.warn('[Popup] site decision not applied:', type, origin, response);
+      showDecisionFeedback('expired', `Could not ${allowing ? 'allow' : 'dismiss'} ${origin}: ${why}.`);
+    }
+    queryStatus();
+  }
+
+  /**
    * Update UI based on current status.
    */
   function updateUI() {
+    renderSiteAccess();
     if (currentStatus.connected && currentStatus.paired) {
       // Connected and paired — show connected panel and tab list
       statusDot.classList.add('connected', 'paired');
@@ -244,6 +332,7 @@ document.addEventListener('DOMContentLoaded', () => {
    * @param {'success'|'rejected'|'expired'} kind
    */
   function showDecisionFeedback(kind, message) {
+    lastDecision.style.display = '';
     lastDecision.className = '';
     lastDecision.classList.add(kind);
     lastDecision.textContent = message;

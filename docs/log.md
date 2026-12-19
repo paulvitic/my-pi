@@ -2,6 +2,11 @@
 
 ## 2026-12-14
 
+* **Update**: Documented the navigation site access policy in [browser-control](/browser-control.md)
+  (exact-origin rule, session-only allowed sites, decisions in the extension, limits) and noted it
+  in the [agent session service](/agent-session-service.md) runbook; replaced the "navigation without
+  approval" known gap. A navigation to a new site now waits up to a minute for the user's decision, and the request
+  notification carries the same two buttons as the popup.
 * **Update**: Archive-time sync for `add-agent-session-service`. Added the Agent Session Service to
   [architecture](/architecture.md) (implemented, single user; Session Management stays future) and
   updated its technology stack for TypeScript; added two known gaps to

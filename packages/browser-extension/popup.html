@@ -114,6 +114,36 @@
     .connected-panel {
       margin: 16px 0;
     }
+    .site-requests {
+      border: 2px solid #ffc107;
+      background: #fff8e1;
+      border-radius: 6px;
+      padding: 8px 10px;
+      margin: 12px 0;
+    }
+    .site-requests h2, .allowed-sites h2 {
+      font-size: 14px;
+      margin: 0 0 6px;
+    }
+    .site-request {
+      padding: 6px 0;
+      border-top: 1px solid #f0e2b0;
+    }
+    .site-request:first-child { border-top: none; }
+    .site-origin {
+      font-size: 15px;
+      font-weight: 600;
+      word-break: break-all;
+      margin-bottom: 6px;
+    }
+    .site-request .btn-row { margin: 0; }
+    .allowed-sites {
+      font-size: 12px;
+      color: #495057;
+      margin: 8px 0;
+    }
+    .allowed-sites ul { margin: 0; padding-left: 18px; }
+    .allowed-sites li { word-break: break-all; }
     #tab-list h2 {
       font-size: 14px;
       margin: 16px 0 8px;
@@ -303,6 +333,16 @@
     <p>Connected and paired to control server.</p>
 
     <div id="last-decision"></div>
+
+    <!-- Site access: addresses the assistant asked to open and was refused. The user decides here. -->
+    <div id="site-requests" class="site-requests hidden">
+      <h2>The assistant wants to open</h2>
+      <div id="site-request-entries"></div>
+    </div>
+    <div id="allowed-sites" class="allowed-sites hidden">
+      <h2>Allowed for this session</h2>
+      <ul id="allowed-site-entries"></ul>
+    </div>
 
     <!-- Tab list for selecting the bridged tab (shown after pairing) -->
     <div id="tab-list" class="hidden">

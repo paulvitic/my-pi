@@ -16,6 +16,156 @@ const READ_PAGE_LIMITS = { maxTextChars: 20000, maxElements: 300 };
 // They run only after the user accepts a proposal; never as direct commands.
 const MUTATION_ACTIONS = ['write-field', 'select-option', 'set-checkbox', 'click', 'submit'];
 
+// --- Site access policy (add-navigation-origin-policy) ---------------------
+//
+// An address the agent supplies is opened only if its site is the site the
+// bridged tab is on right now, or a site the user allowed during this session.
+// A "site" is an exact origin: scheme + host + port. Everything lives in this
+// process's memory: nothing is persisted, and nothing arrives from the server
+// can change it. Only the popup (the user) or an accepted navigate proposal
+// adds a site.
+
+const MAX_SITE_REQUESTS = 5;
+// How long a navigate command is held open while the user decides about a new
+// site (like a proposal). It must stay below the caller's own time limit: the
+// MCP navigate tool allows 75 s.
+const SITE_DECISION_WAIT_MS = 60000;
+let allowedOrigins = new Set(); // origins the user allowed for this session
+let siteRequests = []; // origins the agent asked to open and was refused, oldest first
+
+/**
+ * Parse an address the agent supplied. Returns { origin, url } for an http(s)
+ * address, or { error: 'invalid-url' | 'unsupported-scheme', scheme? }.
+ * `url` is the normalised address; navigation uses exactly what was checked.
+ */
+function parseWebUrl(raw) {
+  if (typeof raw !== 'string' || raw.trim() === '') return { error: 'invalid-url' };
+  let u;
+  try {
+    u = new URL(raw.trim());
+  } catch (err) {
+    return { error: 'invalid-url' };
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') {
+    return { error: 'unsupported-scheme', scheme: u.protocol };
+  }
+  return { origin: u.origin, url: u.href };
+}
+
+/** Origin of the page a tab is showing now, or null for blank/internal pages. */
+function currentOriginOf(tab) {
+  const parsed = parseWebUrl(tab && (tab.url || tab.pendingUrl));
+  return parsed.error ? null : parsed.origin;
+}
+
+/**
+ * The rule: allowed when the target's origin is the tab's current origin or one
+ * the user has allowed this session. Returns { allowed, origin } or
+ * { allowed: false, error, origin?, scheme? }.
+ */
+function checkNavigation(rawUrl, tab) {
+  const parsed = parseWebUrl(rawUrl);
+  if (parsed.error) return { allowed: false, error: parsed.error, scheme: parsed.scheme };
+  if (parsed.origin === currentOriginOf(tab) || allowedOrigins.has(parsed.origin)) {
+    return { allowed: true, origin: parsed.origin, url: parsed.url };
+  }
+  return { allowed: false, error: 'origin-not-allowed', origin: parsed.origin };
+}
+
+// A request notification carries the same two choices as the popup. Its id names the
+// origin, and a button press is honoured only for a request that is still pending.
+const SITE_NOTIFICATION_PREFIX = 'site-request:';
+const siteNotificationId = (origin) => SITE_NOTIFICATION_PREFIX + origin;
+
+function clearSiteNotification(origin) {
+  try {
+    chrome.notifications.clear?.(siteNotificationId(origin));
+  } catch (err) {
+    // Nothing to clear.
+  }
+}
+
+// Navigate commands waiting for the user's decision, by origin.
+const siteWaiters = new Map(); // origin -> Set of { settle(decision) }
+
+/** Resolves with 'allowed' | 'dismissed' | 'ended' | 'timeout'. */
+function waitForSiteDecision(origin) {
+  return new Promise((resolve) => {
+    const waiter = { settle: null };
+    const timer = setTimeout(() => waiter.settle('timeout'), SITE_DECISION_WAIT_MS);
+    waiter.settle = (decision) => {
+      clearTimeout(timer);
+      const set = siteWaiters.get(origin);
+      if (set) {
+        set.delete(waiter);
+        if (set.size === 0) siteWaiters.delete(origin);
+      }
+      resolve(decision);
+    };
+    if (!siteWaiters.has(origin)) siteWaiters.set(origin, new Set());
+    siteWaiters.get(origin).add(waiter);
+  });
+}
+
+function settleSiteWaiters(origin, decision) {
+  const set = siteWaiters.get(origin);
+  if (!set) return;
+  for (const waiter of [...set]) waiter.settle(decision);
+}
+
+/** Remember that the agent asked for a site. Returns true when it is a new request. */
+function recordSiteRequest(origin) {
+  const i = siteRequests.indexOf(origin);
+  const isNew = i === -1;
+  if (!isNew) siteRequests.splice(i, 1); // move to the end
+  siteRequests.push(origin);
+  while (siteRequests.length > MAX_SITE_REQUESTS) {
+    // A request that falls off the list can no longer be decided: end its waiters.
+    const dropped = siteRequests.shift();
+    clearSiteNotification(dropped);
+    settleSiteWaiters(dropped, 'ended');
+  }
+  return isNew;
+}
+
+/** The user allowed a site that was requested. Origins never requested are ignored. */
+function allowSiteRequest(origin) {
+  const i = siteRequests.indexOf(origin);
+  if (i === -1) return false;
+  siteRequests.splice(i, 1);
+  allowedOrigins.add(origin);
+  clearSiteNotification(origin);
+  settleSiteWaiters(origin, 'allowed');
+  return true;
+}
+
+/** The user dismissed a request without allowing it. */
+function dismissSiteRequest(origin) {
+  const i = siteRequests.indexOf(origin);
+  if (i === -1) return false;
+  siteRequests.splice(i, 1);
+  clearSiteNotification(origin);
+  settleSiteWaiters(origin, 'dismissed');
+  return true;
+}
+
+/** End of a session boundary (disconnect, different tab, tab closed): forget everything. */
+function resetSiteAccess() {
+  for (const origin of siteRequests) clearSiteNotification(origin);
+  allowedOrigins = new Set();
+  siteRequests = [];
+  for (const origin of [...siteWaiters.keys()]) settleSiteWaiters(origin, 'ended');
+}
+
+/** True for messages from this extension's own pages (the popup), never from a tab. */
+function isOwnExtensionPage(sender) {
+  return Boolean(sender) && sender.id === chrome.runtime.id && !sender.tab;
+}
+
+// When this background process started. If the popup sees it change, the extension restarted
+// and everything held in memory (pairing, bridged tab, allowed sites) was lost.
+const EXTENSION_STARTED_AT = Date.now();
+
 let ws = null;
 let reconnectTimer = null;
 let paired = false;
@@ -97,6 +247,7 @@ function disconnect() {
 
   paired = false;
   pendingCode = null;
+  resetSiteAccess(); // the session is over: nothing stays allowed
 
   chrome.runtime.sendMessage({ type: 'status', connected: false, paired: false }).catch(() => {});
 }
@@ -317,7 +468,8 @@ async function executeApprovedProposal() {
     let result;
     switch (proposal.name) {
       case 'navigate':
-        result = await executeNavigate(tab, proposal.params);
+        // The user accepted this exact navigation: it proceeds (web addresses only).
+        result = await executeNavigate(tab, proposal.params, { userApproved: true });
         break;
       case 'read-field':
         result = await executeReadField(tab, proposal.params);
@@ -505,15 +657,93 @@ async function checkForChallenge(tabId) {
   }
 }
 
+/** The failure for a navigation the user did not allow, with a message the agent can act on. */
+function siteRefusal(origin, decision) {
+  const askUser = 'Ask the user to click "Allow for this session" for it in the browser extension, wait until they say they have done so, then try again.';
+  let reason;
+  let message;
+  if (decision === 'dismissed') {
+    reason = 'declined';
+    message = `The user chose not to allow ${origin}. Do not try again unless the user asks you to.`;
+  } else if (decision === 'ended') {
+    reason = 'ended';
+    message = `The session ended before the site ${origin} was allowed. ${askUser}`;
+  } else {
+    reason = 'timeout';
+    message = `The site ${origin} is not allowed for this session and the user did not decide in time. ${askUser}`;
+  }
+  return { outcome: 'failure', data: { error: 'origin-not-allowed', origin, reason, message } };
+}
+
 /**
  * Execute navigate command.
+ *
+ * Site access policy: an address is opened only if it is a web address whose
+ * site is the tab's current site or one the user allowed this session. A
+ * navigation the user just accepted as a proposal (`userApproved`) is the
+ * user's own decision and proceeds, and its site is allowed from then on.
+ * Refusals happen before anything is sent to the browser: the target is never
+ * contacted.
  */
-async function executeNavigate(tab, params) {
+async function executeNavigate(tab, params, { userApproved = false } = {}) {
   if (!params.url) {
     return { outcome: 'failure', data: { error: 'missing-url' } };
   }
 
-  await chrome.tabs.update(tab.id, { url: params.url });
+  const parsed = parseWebUrl(params.url);
+  if (parsed.error === 'unsupported-scheme') {
+    return {
+      outcome: 'failure',
+      data: {
+        error: 'unsupported-scheme',
+        message: `Only web addresses (http or https) can be opened; ${parsed.scheme} addresses are not allowed.`
+      }
+    };
+  }
+  if (parsed.error) {
+    return {
+      outcome: 'failure',
+      data: {
+        error: 'invalid-url',
+        message: 'The address could not be understood. Give a full web address starting with http:// or https://.'
+      }
+    };
+  }
+
+  if (userApproved) {
+    allowedOrigins.add(parsed.origin);
+  } else {
+    // Read the tab again: the current site is whatever it shows right now.
+    let liveTab = tab;
+    try {
+      liveTab = await chrome.tabs.get(tab.id);
+    } catch (err) {
+      liveTab = tab;
+    }
+    const verdict = checkNavigation(parsed.url, liveTab);
+    if (!verdict.allowed) {
+      // Hold the command open while the user decides, as a proposal does. Nothing
+      // is sent to the new site unless the user allows it.
+      const isNew = recordSiteRequest(verdict.origin);
+      if (isNew) {
+        chrome.notifications.create(siteNotificationId(verdict.origin), {
+          type: 'basic',
+          iconUrl: 'icon.png',
+          title: 'The assistant wants to open a site',
+          message: `${verdict.origin} — choose below, or open the extension.`,
+          buttons: [{ title: 'Allow for this session' }, { title: 'Not now' }],
+          // Stays until acted on: it is the way to answer while the popup is closed.
+          requireInteraction: true
+        });
+      }
+      const decision = await waitForSiteDecision(verdict.origin);
+      if (decision !== 'allowed') {
+        return siteRefusal(verdict.origin, decision);
+      }
+    }
+  }
+
+  await chrome.tabs.update(tab.id, { url: parsed.url });
 
   // Check for challenge after navigation
   await new Promise(resolve => setTimeout(resolve, 1000)); // Wait for page load
@@ -865,6 +1095,12 @@ function sendResult(id, outcome, data = null) {
   if (data !== null) {
     message.data = data;
   }
+  // A command held open (waiting for the user's decision about a site) can outlive the
+  // connection, for example when the user disconnects: there is nobody left to answer.
+  if (!ws || ws.readyState !== 1) {
+    console.warn('[Extension] Dropping result for', id, '- not connected');
+    return;
+  }
   ws.send(JSON.stringify(message));
 }
 
@@ -892,11 +1128,32 @@ chrome.runtime.onSuspend?.addListener(() => {
 });
 
 /**
+ * Decide a site access request from its notification. Only ids this extension created for a
+ * request that is still pending are honoured, and only through the functions the popup uses.
+ */
+function handleSiteNotificationButton(notificationId, buttonIndex) {
+  if (typeof notificationId !== 'string' || !notificationId.startsWith(SITE_NOTIFICATION_PREFIX)) return;
+  const origin = notificationId.slice(SITE_NOTIFICATION_PREFIX.length);
+  if (!siteRequests.includes(origin)) {
+    clearSiteNotification(origin); // stale: decided elsewhere already
+    return;
+  }
+  if (buttonIndex === 0) allowSiteRequest(origin);
+  else if (buttonIndex === 1) dismissSiteRequest(origin);
+}
+
+chrome.notifications.onButtonClicked?.addListener(handleSiteNotificationButton);
+
+// Clicking the body of the notification does nothing: only its two buttons decide. (Opening the
+// popup from the click made it appear without focus, so the first click in it was lost.)
+
+/**
  * Clear the bridge when the bridged tab is closed and notify the user.
  */
 chrome.tabs.onRemoved.addListener((tabId) => {
   if (tabId === bridgedTabId) {
     bridgedTabId = null;
+    resetSiteAccess();
     chrome.notifications.create({
       type: 'basic',
       iconUrl: 'icon.png',
@@ -923,11 +1180,29 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       url: SERVER_URL,
       userDisconnected: userDisconnected,
       bridgedTabId: bridgedTabId,
+      startedAt: EXTENSION_STARTED_AT,
       // Pending approval proposal (id, name, params, description, expiresAt)
       // or null when no decision is awaiting the user.
-      pendingProposal: publicProposalState(pendingProposal)
+      pendingProposal: publicProposalState(pendingProposal),
+      // Site access policy: sites the agent asked for and was refused (the user
+      // decides in the popup), and sites allowed for this session (read-only).
+      siteRequests: [...siteRequests],
+      allowedOrigins: [...allowedOrigins]
     });
     return false; // Synchronous response
+  }
+
+  if (message.type === 'allow-origin' || message.type === 'dismiss-origin') {
+    // Only the extension's own popup may change site access: never a content
+    // script, another extension, or anything that came from the server.
+    if (!isOwnExtensionPage(sender)) {
+      sendResponse({ success: false, error: 'forbidden' });
+      return false;
+    }
+    const origin = typeof message.origin === 'string' ? message.origin : '';
+    const changed = message.type === 'allow-origin' ? allowSiteRequest(origin) : dismissSiteRequest(origin);
+    sendResponse({ success: changed, ...(changed ? {} : { error: 'unknown-request' }) });
+    return false;
   }
 
   if (message.type === 'approve-proposal') {
@@ -953,6 +1228,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'select-tab') {
     chrome.tabs.get(message.tabId)
       .then(() => {
+        if (message.tabId !== bridgedTabId) resetSiteAccess(); // a different tab starts a new session
         bridgedTabId = message.tabId;
         lastSnapshot = null; // snapshot belonged to the previously bridged tab
         sendResponse({ type: 'tab-selected', tabId: message.tabId });

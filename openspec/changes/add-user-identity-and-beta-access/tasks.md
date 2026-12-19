@@ -19,9 +19,9 @@
 
 ## 3. Invite system
 
-- [ ] 3.1 Implement invite minting in `src/invites.ts`: generate 256-bit token, compute hash, insert via adapter with expiry. Return raw token once. Add CLI script `scripts/mint-invite.ts` that calls this and prints URL. Verify: running script inserts row; second run produces different token.
-- [ ] 3.2 Implement invite consumption: validate format, check expiry, mark consumed, bind to new user. Enforce single-use via consumed_at field. Write tests for expired, reused, malformed cases. Verify: all scenarios covered by passing tests.
-- [ ] 3.3 Add audit log entry on invite mint (timestamp, 'owner', optional note). Use existing action-audit-log mechanism or append to identity-specific log table if separate. Verify: mint creates visible audit record.
+- [x] 3.1 Implement invite minting in `src/invites.ts`: generate 256-bit token, compute hash, insert via adapter with expiry. Return raw token once. Add CLI script `scripts/mint-invite.ts` that calls this and prints URL. Verify: running script inserts row; second run produces different token.
+- [x] 3.2 Implement invite consumption: validate format, check expiry, mark consumed, bind to new user. Enforce single-use via consumed_at field. Write tests for expired, reused, malformed cases. Verify: all scenarios covered by passing tests.
+- [x] 3.3 Add audit log entry on invite mint (timestamp, 'owner', optional note). Use existing action-audit-log mechanism or append to identity-specific log table if separate. Verify: mint creates visible audit record.
 
 ## 4. HTTP integration in agent-session service
 

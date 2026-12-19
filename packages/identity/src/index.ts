@@ -5,3 +5,4 @@ export * from './verify.ts';
 export * from './invites.ts';
 export * from './rate-limit.ts';
 export * from './adapters/memory.ts';
+export * from './adapters/postgres.ts';

@@ -107,20 +107,19 @@ DATABASE_URL=postgres://my_pi:dev_only_not_secret@localhost:5432/my_pi_identity 
 pnpm start:agent
 ```
 
-> ⚠️ **Known gap:** As of this writing, `IDENTITY_ENABLED` is not yet wired into
-> service startup. The middleware, auth routes, and PostgreSQL adapter all exist and
-> are tested — but `src/index.ts` never reads the flag, so the service always starts
-> in unauthenticated mode. Setting the env var has no effect until the wiring task
-> lands (tracked in `openspec/changes/`). Until then, use Scenario 1.
+The service refuses to start when `IDENTITY_ENABLED=true` but `DATABASE_URL` is missing
+or the database cannot be reached — it never silently downgrades to an unauthenticated
+service. Startup logs a line confirming identity is enabled.
 
-**What you get (once wired):**
+**What you get:**
 - Chat interface requiring bearer token authentication
 - User accounts stored in Postgres
 - Passkey-based login via WebAuthn
 - Session tokens with 30-day sliding expiration
 
 Not yet mounted in production code: rate limiting on auth endpoints (the limiter
-exists in `packages/identity` but is not hooked into the HTTP server).
+exists in `packages/identity` but is not hooked into the HTTP server; tracked as a
+follow-up change).
 
 See [Identity Service](/identity-service.md) for architecture details and the full adapter contract.
 
@@ -178,8 +177,9 @@ See [Browser Control](/browser-control.md) for detailed setup and safety model.
 | `PORT` | 8787 | Chat page port on loopback (`0` = auto-assign) |
 | `BROWSER_CONTROL_PORT` | 8765 | Browser-control server port |
 | `AGENT_SESSION_MODEL` | Pi's default | Override model as `provider/model-id` |
-| `IDENTITY_ENABLED` | false | Enable authentication middleware (⚠️ not yet read at startup — see Known gap above) |
-| `DATABASE_URL` | — | Postgres connection string (used by `migrate:identity` and `mint-invite`; dev default baked in) |
+| `IDENTITY_ENABLED` | false | Enable passkey authentication on protected endpoints (`true` requires `DATABASE_URL`) |
+| `DATABASE_URL` | — | Postgres connection string for identity persistence (required when `IDENTITY_ENABLED=true`; also used by `migrate:identity` and `mint-invite`) |
+| `IDENTITY_ORIGIN` | `http://localhost:<PORT>` | Origin WebAuthn verifies against; override for non-loopback deployments |
 
 ### Connection Manager
 
@@ -204,11 +204,13 @@ lsof -ti:8765 | xargs kill -9
 
 ### Identity Login Screen Never Appears
 
-If you started the agent with `IDENTITY_ENABLED=true` but go straight to the chat page
-with no login form, that is expected behavior right now: the flag is not wired into
-startup yet (see Scenario 2, Step 4). The service runs unauthenticated regardless.
-The web UI *does* contain a login overlay that appears on a 401 from `/api/history` —
-it simply never triggers while the server accepts unauthenticated requests.
+If you started the agent with `IDENTITY_ENABLED=true` but the service came up
+unauthenticated, check the startup log: identity enablement logs an explicit
+`Identity: enabled` line. If the flag was set but `DATABASE_URL` was missing or the
+database unreachable, the service refuses to start with a `ConfigError` naming the
+missing variable — it never falls back to unauthenticated mode. Ensure Postgres is
+running (`docker compose -f docker-compose.dev.yml up -d`) and migrated
+(`pnpm migrate:identity`).
 
 ### Database Connection Failed
 

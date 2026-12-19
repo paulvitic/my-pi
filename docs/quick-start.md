@@ -98,7 +98,7 @@ pnpm mint-invite
 
 The command outputs a single-use invite URL. Copy it for registration.
 
-### Step 4: Start Services with Identity Enabled
+### Step 4: Start the Agent Session Service
 
 ```bash
 # Set environment variables and start agent session
@@ -107,26 +107,20 @@ DATABASE_URL=postgres://my_pi:dev_only_not_secret@localhost:5432/my_pi_identity 
 pnpm start:agent
 ```
 
-Or create a `.env.local` file for convenience:
+> ⚠️ **Known gap:** As of this writing, `IDENTITY_ENABLED` is not yet wired into
+> service startup. The middleware, auth routes, and PostgreSQL adapter all exist and
+> are tested — but `src/index.ts` never reads the flag, so the service always starts
+> in unauthenticated mode. Setting the env var has no effect until the wiring task
+> lands (tracked in `openspec/changes/`). Until then, use Scenario 1.
 
-```bash
-# .env.local (not committed to git)
-IDENTITY_ENABLED=true
-DATABASE_URL=postgres://my_pi:dev_only_not_secret@localhost:5432/my_pi_identity
-```
-
-Then run:
-
-```bash
-pnpm start:agent
-```
-
-**What you get:**
+**What you get (once wired):**
 - Chat interface requiring bearer token authentication
 - User accounts stored in Postgres
 - Passkey-based login via WebAuthn
 - Session tokens with 30-day sliding expiration
-- Rate-limited auth endpoints
+
+Not yet mounted in production code: rate limiting on auth endpoints (the limiter
+exists in `packages/identity` but is not hooked into the HTTP server).
 
 See [Identity Service](/identity-service.md) for architecture details and the full adapter contract.
 
@@ -153,7 +147,8 @@ Server listens on port 8765 for WebSocket connections from the extension.
 3. Click "Load unpacked"
 4. Select the `packages/browser-extension/` directory
 5. Extension connects automatically to `ws://127.0.0.1:8765`
-6. Enter pairing code shown in server console (default: `dev-token-12345`)
+6. Enter the pairing code printed in the server console — it is a fresh random code
+generated at each startup (`Pairing code: …`), not a fixed value
 
 See [Browser Control](/browser-control.md) for detailed setup and safety model.
 
@@ -183,14 +178,14 @@ See [Browser Control](/browser-control.md) for detailed setup and safety model.
 | `PORT` | 8787 | Chat page port on loopback (`0` = auto-assign) |
 | `BROWSER_CONTROL_PORT` | 8765 | Browser-control server port |
 | `AGENT_SESSION_MODEL` | Pi's default | Override model as `provider/model-id` |
-| `IDENTITY_ENABLED` | false | Enable authentication middleware |
-| `DATABASE_URL` | — | Postgres connection string (required when identity enabled) |
+| `IDENTITY_ENABLED` | false | Enable authentication middleware (⚠️ not yet read at startup — see Known gap above) |
+| `DATABASE_URL` | — | Postgres connection string (used by `migrate:identity` and `mint-invite`; dev default baked in) |
 
 ### Connection Manager
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `PAIRING_TOKEN` | dev-token-12345 | Token for extension pairing |
+| `PAIRING_CODE_FILE` | generated per run | Where the MCP server writes its pairing code (mode 0600) |
 | `PORT` | 8765 | WebSocket server port |
 
 ## Troubleshooting
@@ -206,6 +201,14 @@ pnpm kill:port
 # Or manually find it
 lsof -ti:8765 | xargs kill -9
 ```
+
+### Identity Login Screen Never Appears
+
+If you started the agent with `IDENTITY_ENABLED=true` but go straight to the chat page
+with no login form, that is expected behavior right now: the flag is not wired into
+startup yet (see Scenario 2, Step 4). The service runs unauthenticated regardless.
+The web UI *does* contain a login overlay that appears on a 401 from `/api/history` —
+it simply never triggers while the server accepts unauthenticated requests.
 
 ### Database Connection Failed
 

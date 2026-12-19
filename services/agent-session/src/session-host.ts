@@ -10,7 +10,7 @@ import type { AgentSessionLike, HistoryEntry, RawSessionEvent, ServiceEvent, Ses
 export type HostState = 'idle' | 'running';
 export type SendResult = { readonly ok: true } | { readonly ok: false; readonly reason: 'busy' | 'empty' };
 export type StopResult = 'stopped' | 'idle';
-export type ResetResult = 'ok' | 'busy';
+export type ResetResult = 'ok' | 'busy' | 'forbidden';
 export type HostListener = (event: ServiceEvent) => void;
 
 /**
@@ -82,6 +82,8 @@ export class SessionHost {
   private reportedError = false;
   /** User id of the most recent send, when identity is enabled (audit attribution, task 5.2). */
   lastUserId: string | undefined;
+  /** User id that owns the current conversation. Set on first send/reset when identity is enabled. */
+  ownerUserId: string | undefined;
   /** Disposal of earlier sessions still in progress; a new session waits for it (helper processes hold ports). */
   private disposing: Promise<unknown> = Promise.resolve();
 
@@ -133,6 +135,8 @@ export class SessionHost {
     const message = text.trim();
     if (!message) return { ok: false, reason: 'empty' };
     this.lastUserId = userId;
+    // First message claims conversation ownership when identity is enabled.
+    if (userId !== undefined && this.ownerUserId === undefined) this.ownerUserId = userId;
     this.runState = 'running';
     this.aborting = false;
     this.reportedError = false;
@@ -239,12 +243,21 @@ export class SessionHost {
     return 'stopped';
   }
 
-  /** Starts a new conversation. Rejected while a run is active. */
-  reset(): ResetResult {
+  /**
+   * Starts a new conversation. Rejected while a run is active.
+   * When `userId` is provided and the conversation already has an owner, the request is
+   * rejected with 'forbidden' if the userId does not match (task 5.1 session scoping).
+   */
+  reset(userId?: string): ResetResult {
     if (this.runState === 'running') return 'busy';
+    // Session scoping: if identity is enabled and someone else owns the conversation, reject.
+    if (userId !== undefined && this.ownerUserId !== undefined && userId !== this.ownerUserId) {
+      return 'forbidden';
+    }
     this.generation++;
     this.warned = false;
     this.dropSession();
+    if (userId !== undefined) this.ownerUserId = userId;
     if (this.eager) void this.warmUp();
     return 'ok';
   }

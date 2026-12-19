@@ -29,7 +29,7 @@ export interface ChatHost {
   subscribe(listener: (event: ServiceEvent) => void): () => void;
   send(text: string, userId?: string): SendResult;
   stop(): Promise<StopResult>;
-  reset(): ResetResult;
+  reset(userId?: string): ResetResult;
   history(): HistoryEntry[];
 }
 
@@ -235,7 +235,10 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         return sendJson(res, 200, { stopped: (await host.stop()) === 'stopped' });
       }
       if (path === '/api/reset') {
-        return host.reset() === 'ok' ? sendJson(res, 200, { ok: true }) : sendJson(res, 409, { error: 'busy' });
+        const resetResult = host.reset(user?.userId);
+        if (resetResult === 'ok') return sendJson(res, 200, { ok: true });
+        if (resetResult === 'forbidden') return sendJson(res, 403, { error: 'session-owned-by-another-user' });
+        return sendJson(res, 409, { error: 'busy' });
       }
 
       let message: unknown;

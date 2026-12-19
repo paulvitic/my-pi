@@ -496,3 +496,55 @@ test('a failed warm-up is reported, and the first message retries', async () => 
   assert.equal(n, 2);
   assert.ok(events.some((e) => e.type === 'text-delta'));
 });
+
+// ---------------------------------------------------------------------------
+// Task 5.1: Session scoping — conversation ownership and cross-user rejection
+
+test('first send claims conversation ownership when userId is provided', async () => {
+  const { host } = setup(async (_text, s) => { s.messages.push({ role: 'assistant', content: [{ type: 'text', text: 'ok' }] }); });
+  assert.equal(host.ownerUserId, undefined);
+  host.send('hello', 'user-alice');
+  await host.whenIdle();
+  assert.equal(host.ownerUserId, 'user-alice');
+  assert.equal(host.lastUserId, 'user-alice');
+});
+
+test('reset by same user succeeds and keeps ownership', async () => {
+  const { host } = setup(async (_text, s) => { s.messages.push({ role: 'assistant', content: [{ type: 'text', text: 'ok' }] }); });
+  host.send('hello', 'user-alice');
+  await host.whenIdle();
+  assert.equal(host.reset('user-alice'), 'ok');
+  assert.equal(host.ownerUserId, 'user-alice');
+});
+
+test('reset by different user is rejected with forbidden', async () => {
+  const { host } = setup(async (_text, s) => { s.messages.push({ role: 'assistant', content: [{ type: 'text', text: 'ok' }] }); });
+  host.send('hello', 'user-alice');
+  await host.whenIdle();
+  assert.equal(host.reset('user-bob'), 'forbidden');
+  // Ownership unchanged.
+  assert.equal(host.ownerUserId, 'user-alice');
+});
+
+test('reset without userId (identity disabled) always succeeds', async () => {
+  const { host } = setup(async (_text, s) => { s.messages.push({ role: 'assistant', content: [{ type: 'text', text: 'ok' }] }); });
+  host.send('hello', 'user-alice');
+  await host.whenIdle();
+  // No userId passed — identity disabled path, no ownership check.
+  assert.equal(host.reset(), 'ok');
+});
+
+test('send by a second user does not change ownership but still runs', async () => {
+  const { host } = setup(async (_text, s) => { s.messages.push({ role: 'assistant', content: [{ type: 'text', text: 'ok' }] }); });
+  host.send('hello', 'user-alice');
+  await host.whenIdle();
+  assert.equal(host.ownerUserId, 'user-alice');
+  // A different user sends a message — it runs (the spec only restricts *new conversations*,
+  // not continued messages in the same conversation).
+  const result = host.send('hi from bob', 'user-bob');
+  assert.equal(result.ok, true);
+  await host.whenIdle();
+  // Ownership stays with alice; lastUserId reflects the most recent sender.
+  assert.equal(host.ownerUserId, 'user-alice');
+  assert.equal(host.lastUserId, 'user-bob');
+});

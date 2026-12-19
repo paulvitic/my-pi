@@ -2,13 +2,13 @@
 
 ## 1. Foundation — package scaffold, dev database, and migration runner
 
-- [ ] 1.0 Create `docker-compose.dev.yml` at repo root with Postgres 16-alpine service, named volume `pgdata`, configurable port (default 5432), env vars for DB/user/password. Add `.gitignore` entry for any local override files. Verify: `docker compose -f docker-compose.dev.yml up -d && psql -h localhost -U my_pi -c '\l' && docker compose -f docker-compose.dev.yml down` works end-to-end.
-- [ ] 1.1 Create `packages/identity/` with `package.json`, `tsconfig.json`, and empty `src/domain.ts` exporting core types (User, PasskeyCredential, Session, Invite). Verify: `pnpm build` succeeds in the package directory.
-- [ ] 1.2 Define `DatabaseAdapter` interface in `src/adapter.ts` matching design.md D4 contract. Verify: TypeScript compiles; no runtime code yet.
-- [ ] 1.3 Implement in-memory DatabaseAdapter for testing (`src/adapters/memory.ts`). Write unit tests covering CRUD round-trips for all four entity types. Verify: `pnpm test` passes within `packages/identity/`.
-- [ ] 1.4 Create SQL migration file (`migrations/001_identity.sql`) with users, passkey_credentials, sessions, invites tables per design.md D3. Verify: migration applies cleanly against a fresh Postgres database via manual psql; `\d users` shows expected columns.
-- [ ] 1.5 Implement `scripts/migrate.ts`: reads `migrations/*.sql` sorted numerically, tracks applied versions in `schema_migrations` table, applies pending files in transaction, reports status (`--status` flag lists applied/pending). Write integration test that runs against Docker Compose Postgres + verifies idempotent re-run (second invocation is no-op). Add `pnpm migrate:identity` script to root package.json. Verify: runner applies 001_identity.sql cleanly; second run prints "no pending migrations".
-- [ ] 1.6 Implement PostgreSQL-backed DatabaseAdapter (`src/adapters/postgres.ts`) using parameterized queries. Wire into agent-session startup behind IDENTITY_ENABLED flag. Verify: integration test connects to Docker Compose DB, creates user, retrieves by ID.
+- [x] 1.0 Create `docker-compose.dev.yml` at repo root with Postgres 16-alpine service, named volume `pgdata`, configurable port (default 5432), env vars for DB/user/password. Add `.gitignore` entry for any local override files. Verify: `docker compose -f docker-compose.dev.yml up -d && psql -h localhost -U my_pi -c '\l' && docker compose -f docker-compose.dev.yml down` works end-to-end.
+- [x] 1.1 Create `packages/identity/` with `package.json`, `tsconfig.json`, and empty `src/domain.ts` exporting core types (User, PasskeyCredential, Session, Invite). Verify: `pnpm build` succeeds in the package directory.
+- [x] 1.2 Define `DatabaseAdapter` interface in `src/adapter.ts` matching design.md D4 contract. Verify: TypeScript compiles; no runtime code yet.
+- [x] 1.3 Implement in-memory DatabaseAdapter for testing (`src/adapters/memory.ts`). Write unit tests covering CRUD round-trips for all four entity types. Verify: `pnpm test` passes within `packages/identity/`.
+- [x] 1.4 Create SQL migration file (`migrations/001_identity.sql`) with users, passkey_credentials, sessions, invites tables per design.md D3. Verify: migration applies cleanly against a fresh Postgres database via manual psql; `\d users` shows expected columns.
+- [x] 1.5 Implement `scripts/migrate.ts`: reads `migrations/*.sql` sorted numerically, tracks applied versions in `schema_migrations` table, applies pending files in transaction, reports status (`--status` flag lists applied/pending). Write integration test that runs against Docker Compose Postgres + verifies idempotent re-run (second invocation is no-op). Add `pnpm migrate:identity` script to root package.json. Verify: runner applies 001_identity.sql cleanly; second run prints "no pending migrations".
+- [x] 1.6 Implement PostgreSQL-backed DatabaseAdapter (`src/adapters/postgres.ts`) using parameterized queries. Wire into agent-session startup behind IDENTITY_ENABLED flag. Verify: integration test connects to Docker Compose DB, creates user, retrieves by ID.
 
 ## 2. Core auth domain logic
 

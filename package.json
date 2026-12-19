@@ -23,13 +23,16 @@
     "dev:server": "cd services/connection-manager && pnpm run dev",
     "kill:port": "lsof -ti:8765 | xargs kill -9 2>/dev/null || true",
     "restart:server": "npm run kill:port && npm run start:server",
-    "clean": "pnpm -r run clean"
+    "clean": "pnpm -r run clean",
+    "migrate:identity": "node scripts/migrate.ts"
   },
   "devDependencies": {
     "@types/jsdom": "^30.0.0",
     "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
     "@types/ws": "^8.18.2",
     "jsdom": "^31.3.0",
+    "pg": "^8.23.1",
     "typescript": "^7.0.2"
   },
   "packageManager": "pnpm@9.0.0",

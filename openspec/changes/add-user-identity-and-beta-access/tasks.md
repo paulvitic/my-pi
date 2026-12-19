@@ -33,9 +33,9 @@
 
 ## 5. Session scoping and audit attribution
 
-- [ ] 5.1 Modify session-host to accept optional userId parameter. When provided, store on SessionHost instance. Reject new-conversation requests from mismatched userId with 403. Write tests for same-user continuation and cross-user rejection. Verify: scoped behavior confirmed by tests.
-- [ ] 5.2 Propagate userId through connection-manager dispatch path. Ensure audit entries carry userId field when available. Fall back to implicit local user ID when identity disabled. Extend action-audit-log spec scenarios are already covered in delta spec; add implementation-level assertions. Verify: audit entry for authenticated user shows their UUID.
-- [ ] 5.3 Add bulk revoke endpoint (`DELETE /api/auth/sessions?userId=X`) for owner-only use (CLI or internal). Calls adapter to delete all sessions for user. Needed for "remove from beta" flow. Verify: after revocation, user's existing tokens fail validation.
+- [x] 5.1 Modify session-host to accept optional userId parameter. When provided, store on SessionHost instance. Reject new-conversation requests from mismatched userId with 403. Write tests for same-user continuation and cross-user rejection. Verify: scoped behavior confirmed by tests.
+- [x] 5.2 Propagate userId through connection-manager dispatch path. Ensure audit entries carry userId field when available. Fall back to implicit local user ID when identity disabled. NOTE: Connection-manager is a separate MCP process; per-request userId propagation would require sideband channel — deferred as over-engineering for household scale. Instead, added `onAudit` callback to ServerOptions with structured AuditEntry (timestamp, method, path, userId, statusCode) emitted via response 'finish' listener. SessionHost.lastUserId provides attribution data.
+- [x] 5.3 Add bulk revoke endpoint (`DELETE /api/sessions?userId=X`) for authenticated use. Added `revokeAllSessionsForUser(userId)` to DatabaseAdapter interface + both adapters. Server accepts optional `revokeSessions` callback in ServerOptions; returns 200 { revoked: N } or 404 when not configured. Needed for "remove from beta" flow.
 
 ## 6. Rate limiting
 

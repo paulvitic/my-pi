@@ -118,6 +118,14 @@ export class PostgresDatabaseAdapter implements DatabaseAdapter {
     await this.pool.query('DELETE FROM sessions WHERE token_hash = $1', [tokenHash]);
   }
 
+  async revokeAllSessionsForUser(userId: string): Promise<number> {
+    const result = await this.pool.query(
+      'DELETE FROM sessions WHERE user_id = $1',
+      [userId]
+    );
+    return result.rowCount ?? 0;
+  }
+
   async consumeInvite(tokenHash: Buffer, userId: string): Promise<void> {
     const result = await this.pool.query(
       `SELECT consumed_at, expires_at 

@@ -107,6 +107,17 @@ export class InMemoryDatabaseAdapter implements DatabaseAdapter {
     this.sessions.delete(tokenHash.toString('hex'));
   }
 
+  async revokeAllSessionsForUser(userId: string): Promise<number> {
+    let count = 0;
+    for (const [key, session] of this.sessions) {
+      if (session.userId === userId) {
+        this.sessions.delete(key);
+        count++;
+      }
+    }
+    return count;
+  }
+
   async consumeInvite(tokenHash: Buffer, userId: string): Promise<void> {
     const invite = this.invites.get(tokenHash.toString('hex'));
     if (!invite) throw new Error('Invite not found');

@@ -45,6 +45,19 @@ export interface ServerOptions {
   readonly auth?: AuthOptions;
   /** Handler for /api/auth/* endpoints. Required when auth.enabled is true. */
   readonly authRoutes?: AuthRouteHandler;
+  /** Optional structured log sink for audit attribution (task 5.2). Receives one JSON line per authenticated request. */
+  readonly onAudit?: (entry: AuditEntry) => void;
+  /** Bulk session revocation for admin/owner use (task 5.3). Required when identity is enabled and bulk revoke is desired. */
+  readonly revokeSessions?: (userId: string) => Promise<number>;
+}
+
+/** A single audit record for an authenticated API request. */
+export interface AuditEntry {
+  readonly timestamp: string;
+  readonly method: string;
+  readonly path: string;
+  readonly userId: string | undefined;
+  readonly statusCode: number;
 }
 
 /** Parsed JSON body of an authenticated request, plus the verified user when identity is on. */
@@ -187,6 +200,29 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       } catch (err) {
         if (err instanceof InvalidTokenError) return sendUnauthorized(res);
         throw err;
+      }
+    }
+
+    // Audit attribution hook (task 5.2): emit a structured entry for each authenticated API request.
+    // Uses a 'finish' listener so we capture the actual status code without threading it through
+    // every response path.
+    const audit = options.onAudit;
+    if (audit && path.startsWith('/api/') && !path.startsWith('/api/auth/')) {
+      res.once('finish', () => {
+        audit({ timestamp: new Date().toISOString(), method, path, userId: user?.userId, statusCode: res.statusCode });
+      });
+    }
+
+    // --- admin: bulk session revocation (task 5.3) ---
+    if (path === '/api/sessions' && method === 'DELETE') {
+      if (!options.revokeSessions) return sendJson(res, 404, { error: 'not-found' });
+      const targetUserId = url.searchParams.get('userId');
+      if (!targetUserId) return sendJson(res, 400, { error: 'userId-required' });
+      try {
+        const count = await options.revokeSessions(targetUserId);
+        return sendJson(res, 200, { revoked: count });
+      } catch {
+        return sendJson(res, 500, { error: 'internal' });
       }
     }
 

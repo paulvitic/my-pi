@@ -4,6 +4,10 @@ title: "ADR 006: Identity, Tenancy, Browser-Control Sessions and Extension Pairi
 tags: [my-pi]
 status: partially-built
 generated: { by: pi/claude-opus-4-6, at: 2026-12-19T12:03:59Z }
+sources:
+  - id: identity-wiring-change
+    resource: ../../openspec/changes/wire-identity-startup-in-agent-session/proposal.md
+    title: wire-identity-startup-in-agent-session change (identity startup wiring)
 verified: { by: human:paul, at: 2026-12-19T12:03:59Z }
 sources:
   - id: change-design
@@ -22,7 +26,9 @@ sources:
 
 ## Status
 
-- **D5 — Identity (passkeys with one-time invites):** ⚠️ Proposed, pending spike S2.
+- **D5 — Identity (passkeys with one-time invites):** ⚠️ Partially built — the identity package and
+  its agent-session startup wiring are implemented (`IDENTITY_ENABLED=true`, off by default); the
+  extension pairing surface for passkey login is still pending spike S2.
 - **D6 — Tenancy rule:** ✅ Accepted as a principle; mechanics Proposed. The per-user
   knowledge scope is **Accepted as a principle**; the database separation mechanics are left
   to the knowledge-service design.

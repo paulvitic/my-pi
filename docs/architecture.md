@@ -4,21 +4,26 @@ title: "Architecture Overview"
 tags: [my-pi]
 status: stable
 generated: { by: pi/claude-opus-4-6, at: 2026-12-19T12:44:54Z }
----
+sources:
+  - id: identity-service-doc
+    resource: /identity-service.md
+    title: Identity Service documentation
 
 # Architecture Overview
 
 > **Status:** Describes the current POC plus forward-looking direction.
 >
 > Only the Connection Manager, the Browser Extension and a single-user Agent Session Service
-> exist today. The multi-user direction is now **decided on paper** — identity (passkeys with
-> one-time invites), tenancy (per-user scope enforced inside services), browser-control
-> sessions, deployment/domain/network and inference routing — in
+> exist today, plus passkey identity authentication inside the Agent Session Service
+> (built but off by default). The multi-user direction is **decided on paper** — identity
+> (passkeys with one-time invites), tenancy (per-user scope enforced inside services),
+> browser-control sessions, deployment/domain/network and inference routing — in
 > [ADR 005](/decisions/005-deployment-domain-and-network.md),
 > [ADR 006](/decisions/006-identity-tenancy-and-browser-control-sessions.md) and
 > [ADR 007](/decisions/007-inference-routing-provider-keys-and-privacy.md) (from the
-> `platform-foundations-decisions` change). None of it is built. The Knowledge MCP still has
-> no design beyond the D6 tenancy principle; its service design remains future work.
+> `platform-foundations-decisions` change); parts of the identity direction are now built.
+> The Knowledge MCP still has no design beyond the D6 tenancy principle; its service design
+> remains future work.
 >
 > There is no separate browser-control service: [ADR 003](/decisions/003-browser-control-evolution.md)
 > decided the MCP surface goes **inside** the existing connection manager.
@@ -105,8 +110,9 @@ See the [runbook](/agent-session-service.md).
 - Start the Connection Manager's MCP server as a child process of each conversation and print its
   pairing code on the console
 
-**Current Status:** ✅ Implemented (single user, local only; no login, queue, provider keys or
-remote access). Each conversation starts its own Connection Manager process, so the pairing code
+**Current Status:** ✅ Implemented (local only; optional passkey login behind `IDENTITY_ENABLED=true`,
+off by default — see [Identity Service](/identity-service.md); no queue, provider keys or remote
+access). Each conversation starts its own Connection Manager process, so the pairing code
 changes per conversation. The always-on, session-scoped redesign is recorded as a decision and
 direction ([ADR 006](/decisions/006-identity-tenancy-and-browser-control-sessions.md), D11), not built.
 
@@ -124,12 +130,15 @@ single-user conversation host above does not cover these).
   scope are per user, enforced inside services
 - Browser-control sessions tie an authenticated user to their extension
 
-**Still open:** where sessions persist, token lifetimes, agent credentials beyond the
-session bearer token.
+**Still open:** agent credentials beyond the session bearer token; per-service session
+scoping beyond the conversation owner check. Session persistence and token lifetimes are
+implemented for the agent-session service (sessions in Postgres, 30-day sliding window).
 
-**Status:** 📋 Decided on paper, not built (future change)
+**Status:** ⚠️ Partially built — the identity package and the agent-session auth wiring
+exist (`IDENTITY_ENABLED=true`, off by default); no standalone session-management service yet
 
-**Technology:** TBD (likely Node.js + Postgres per [ADR 002](/decisions/002-database-choice.md))
+**Technology:** Node.js + PostgreSQL per [ADR 002](/decisions/002-database-choice.md);
+see [Identity Service docs](/identity-service.md)
 
 ### 4. Knowledge MCP Service (Future)
 

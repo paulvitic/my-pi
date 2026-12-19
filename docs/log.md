@@ -1,5 +1,16 @@
 # Vault Update Log
 
+## 2026-12-19
+
+* **Update**: Archive-time sync for `wire-identity-startup-in-agent-session` (vault_sync gate).
+  Identity authentication is now wired into the Agent Session Service startup path
+  (`IDENTITY_ENABLED=true`, off by default). Updated [architecture](/architecture.md) —
+  "None of it is built" → identity partially built; Session Management section status corrected.
+  [auth-model](/auth-model.md) — top status note, tenancy line and env-var pointer updated.
+  [Agent Session Service](/agent-session-service.md) — "no login" claim replaced with the
+  optional passkey login. [ADR 006](/decisions/006-identity-tenancy-and-browser-control-sessions.md)
+  D5 status moved to "partially built".
+
 ## 2026-12-20
 
 * **Creation**: Added [Quick Start](/quick-start.md) runbook covering how to start all my-pi services and database containers

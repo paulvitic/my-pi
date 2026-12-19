@@ -3,8 +3,11 @@ type: Runbook
 title: "Browser Control"
 tags: [my-pi]
 status: stable
-generated: { by: pi/claude-sonnet-5-5, at: 2026-12-14T16:00:00Z }
+generated: { by: pi/claude-sonnet-5-5, at: 2026-12-19T10:00:00Z }
 sources:
+  - id: navigation-policy
+    resource: ../openspec/changes/archive/2026-12-19-add-navigation-origin-policy/proposal.md
+    title: add-navigation-origin-policy (archived change)
   - id: change
     resource: ../openspec/changes/archive/2026-12-13-add-browser-control-mcp-surface/proposal.md
     title: add-browser-control-mcp-surface (archived change)

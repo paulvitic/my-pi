@@ -78,7 +78,9 @@ An AI agent platform composed of specialized services that work together to prov
 - Execute commands in active browser tab:
   - Direct: `navigate`, `read-field`, `read-page` (visible text + numbered interactive elements)
   - Approved proposals only: `write-field`, `select-option`, `set-checkbox`, `click`, `submit`
-- Enforce client-side safety controls (page mutations refused unless user-approved)
+- Enforce client-side safety controls: page mutations refused unless user-approved, and addresses
+  the agent supplies opened only on the current site or a site the user allowed for the session
+  ([Site Access Policy](/browser-control.md#site-access-policy))
 - Detect challenges (CAPTCHA/OTP) and notify user
 - Handle service worker lifecycle (Chrome MV3)
 

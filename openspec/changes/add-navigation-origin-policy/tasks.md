@@ -24,15 +24,9 @@ Conventions: all changes are in the browser extension and its tests; the extensi
 - [x] 4.2 Add hostile-page cases in jsdom (visible and hidden instruction text, a malicious link) driven through `read-page` and then a navigate command, and extend the end-to-end chain test: MCP client, server, real `background.js`, jsdom page. Verify: the exfiltrating navigation is refused; the text the agent receives contains the origin and the instruction to ask the user; after the popup's allow message a retry succeeds; after the session is cleared (disconnect, or a different tab bridged) it is refused again.
 - [x] 4.3 Run the whole suite and the type check. Verify `pnpm test` and `pnpm typecheck` pass and the previous test count has not dropped.
 
-## 5. Documentation and manual check
+## 5. Documentation
 
 - [x] 5.1 Update `docs/browser-control.md` with the `okf-knowledge` skill: replace the known gap "navigate and read-page run without approval" by a short description of the policy (exact origin, current site or allowed for the session, user decides in the extension, nothing saved) and its limits (redirects not re-checked, no saved sites, a blank tab needs the first site allowed); add a line to the agent session service runbook so operators know why the agent may report that a site needs allowing. Verify all links in `docs/` resolve and no private details appear.
-- [ ] 6.5 Manual check in the real browser, with the agent session service: bridge a tab on one site; ask the agent to open a second site; confirm the popup lists the request and a notification appears while the agent waits, clicking Allow lets the agent's call succeed in the same turn, a declined or ignored request makes the agent report that, and disconnecting then reconnecting clears the permission. Verify the observed behaviour for each step is recorded in the change notes.
-
-## Workflow follow-up
-
-- Open a pull request for the branch and merge it before archiving; archive on a separate branch through a pull request.
-- At archive time run the vault sync check; most of it is done by task 5.1.
 
 ## 6. Wait for the user's decision (revision after acceptance testing)
 
@@ -42,3 +36,9 @@ Acceptance testing showed that answering at once makes the agent reply before th
 - [ ] 6.2 Raise the MCP `navigate` tool's time limit to 75 seconds in `services/connection-manager/mcp-server.js` (read-page keeps 20), and mention in the tool description that opening a new site may wait for the user. Verify with a test that records the time limit passed to the control server for each tool, and that existing MCP tests still pass.
 - [ ] 6.3 Update the existing tests to the waiting behaviour: shorten the wait in the sandbox by default; keep the hostile-address and chain suites meaningful (the attack is still refused when the user does not allow it); add chain tests: the agent's `navigate` call stays pending until the user allows, then succeeds; it returns a refusal when the user dismisses; a call left undecided returns a refusal after the wait. Verify the suite passes and the meta-test still shows the injection suite fails without the check.
 - [ ] 6.4 Update the site access sections of `docs/browser-control.md` and `docs/agent-session-service.md` with the `okf-knowledge` skill: the agent now waits up to a minute for your click; the fallback when you do not decide in time; the time-limit note for other callers. Verify all links in `docs/` resolve.
+- [ ] 6.5 Manual check in the real browser, with the agent session service: bridge a tab on one site; ask the agent to open a second site; confirm the popup lists the request and a notification appears while the agent waits, clicking Allow lets the agent's call succeed in the same turn, a declined or ignored request makes the agent report that, and disconnecting then reconnecting clears the permission. Verify the observed behaviour for each step is recorded in the change notes.
+
+## Workflow follow-up
+
+- Open a pull request for the branch and merge it before archiving; archive on a separate branch through a pull request.
+- At archive time run the vault sync check; most of it is done by task 5.1.

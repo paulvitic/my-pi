@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.10.0",
+    "@my-pi/identity": "workspace:*",
     "pg": "^8.13.0"
   }
 }

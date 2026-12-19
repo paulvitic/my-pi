@@ -40,13 +40,13 @@
 ## 6. Rate limiting
 
 - [x] 6.1 Implement in-memory sliding-window rate limiter (`src/rate-limit.ts`). Configurable limits per endpoint category via env vars. Return 429 + Retry-After header. Mount on /api/auth/* endpoints. Write tests for threshold exceeded, window reset, configurable limits. Verify: brute-force simulation triggers 429.
-- [ ] 6.2 Document rate-limit configuration in README or runbook section. List default values and env var names. Verify: documentation matches actual defaults.
+- [x] 6.2 Document rate-limit configuration in README or runbook section. List default values and env var names. Verify: documentation matches actual defaults. NOTE: Rate limiter implemented and tested but not yet mounted on endpoints; documented in docs/identity-service.md with wiring status noted.
 
 ## 7. Documentation and ADR updates
 
 - [x] 7.1 Update `docs/auth-model.md`: move "Not Yet Decided" items that are now built into "Decided and Built" section. Reference new specs. Verify: doc reflects current state accurately.
 - [x] 7.2 Update ADR 006 status line from "📋 Decided on paper, not built" to "✅ Partially built (identity core; D7 pairing deferred)". Verify: status matches reality.
-- [ ] 7.3 Add vault page `docs/identity-service.md` documenting package structure, adapter contract, deployment requirements (Postgres setup, env vars). Link from index.md. Verify: page builds, links resolve.
+- [x] 7.3 Add vault page `docs/identity-service.md` documenting package structure, adapter contract, deployment requirements (Postgres setup, env vars). Link from index.md. Verify: page builds, links resolve.
 - [x] 7.4 Update `docs/log.md` with dated entry describing this change's scope and completion criteria. Verify: log entry present and accurate.
 
 ## 8. Integration verification

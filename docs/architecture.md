@@ -3,7 +3,7 @@ type: Reference
 title: "Architecture Overview"
 tags: [my-pi]
 status: stable
-generated: { by: pi/claude-opus-4-6, at: 2026-12-19T12:03:59Z }
+generated: { by: pi/claude-opus-4-6, at: 2026-12-19T12:44:54Z }
 ---
 
 # Architecture Overview
@@ -248,13 +248,17 @@ Connection Manager, so there is no proxy hop.
 - **Single machine:** No distributed deployment
 - **In-memory state:** No external databases required
 
-### Future (Undecided)
+### Future (Partly Decided)
 
-Deployment, containerization, and service-to-service messaging are **not decided**. The
-only recorded future-data decision is the Neo4j / PostgreSQL split in
-[ADR 002](/decisions/002-database-choice.md); how processes are packaged and communicated
-with remains open. Identity work is likewise unscoped — see
-[auth-model.md](/auth-model.md).
+Deployment direction is now recorded, though not built: LAN first but designed for remote,
+one domain with DNS-challenge TLS, and the remote-access path deferred
+([ADR 005](/decisions/005-deployment-domain-and-network.md)). Containerization and
+service-to-service messaging remain **open**; the only recorded future-data decision is the
+Neo4j / PostgreSQL split in [ADR 002](/decisions/002-database-choice.md).
+
+Identity is decided on paper but unscoped and unbuilt: passkeys with one-time invites and
+per-user tenancy ([ADR 006](/decisions/006-identity-tenancy-and-browser-control-sessions.md));
+see [auth-model.md](/auth-model.md) for what exists today versus what is only decided.
 
 The restructuring change explicitly lists "setting up CI/CD or deployment infrastructure"
 as a non-goal.

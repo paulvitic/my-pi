@@ -2,6 +2,11 @@
 
 ## 2026-12-19
 
+* **Update**: Archive-time sync for `platform-foundations-decisions` (vault_sync gate). The
+  "Future (Undecided)" section of [architecture](/architecture.md) still claimed deployment and
+  identity were undecided; rewritten as "Future (Partly Decided)" pointing at ADR 005 and ADR 006,
+  keeping containerization/messaging and the unbuilt status honest. No other page described these
+  topics in a way the change made untrue.
 * **Update**: Archive-time sync for `add-navigation-origin-policy`. The Site Access Policy section of
   [browser-control](/browser-control.md) and the service runbook were written with the change; added
   its archived change as a source, and noted the policy in the extension's responsibilities in

@@ -6,7 +6,7 @@ import { PostgresDatabaseAdapter } from '../packages/identity/src/adapters/postg
 const DATABASE_URL = process.env.DATABASE_URL || 
   'postgres://my_pi:dev_only_not_secret@localhost:5432/my_pi_identity_test';
 
-test('PostgresDatabaseAdapter: create and retrieve user', async (t) => {
+test('PostgresDatabaseAdapter: create and retrieve user', async () => {
   const pool = new pg.Pool({ connectionString: DATABASE_URL });
   
   try {
@@ -36,7 +36,7 @@ test('PostgresDatabaseAdapter: create and retrieve user', async (t) => {
   }
 });
 
-test('PostgresDatabaseAdapter: session lifecycle', async (t) => {
+test('PostgresDatabaseAdapter: session lifecycle', async () => {
   const pool = new pg.Pool({ connectionString: DATABASE_URL });
   
   try {

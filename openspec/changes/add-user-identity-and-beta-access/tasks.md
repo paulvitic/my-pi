@@ -25,10 +25,10 @@
 
 ## 4. HTTP integration in agent-session service
 
-- [ ] 4.1 Add auth middleware factory (`src/auth-middleware.ts`) that reads IDENTITY_ENABLED env var. When true, wraps handlers with bearer-token validation via packages/identity verifyBearerToken. When false, passthrough. Mount on /api/messages, /api/events, /api/stop, /api/reset, /api/history. Verify: with flag off, existing smoke test passes unchanged; with flag on, unauthenticated request gets 401.
-- [ ] 4.2 Add `/api/auth/challenge` POST endpoint (no auth required). Calls packages/identity challenge generation. Returns challenge + allowCredentials. Write test confirming endpoint accessible without token. Verify: returns valid WebAuthn challenge structure.
-- [ ] 4.3 Add `/api/auth/register` POST endpoint (requires prior invite consumption). Accepts passkey registration response. Creates user + credential atomically. Consumes invite. Returns session token. Write integration test covering full happy path. Verify: end-to-end register → authenticate works.
-- [ ] 4.4 Add `/api/auth/login` POST endpoint (no auth required). Accepts passkey assertion response. Verifies signature, issues session token. Write tests for success, expired challenge, bad signature. Verify: login flow works against seeded test user.
+- [x] 4.1 Add auth middleware factory (`src/auth-middleware.ts`) that reads IDENTITY_ENABLED env var. When true, wraps handlers with bearer-token validation via packages/identity verifyBearerToken. When false, passthrough. Mount on /api/messages, /api/events, /api/stop, /api/reset, /api/history. Verify: with flag off, existing smoke test passes unchanged; with flag on, unauthenticated request gets 401.
+- [x] 4.2 Add `/api/auth/challenge` POST endpoint (no auth required). Calls packages/identity challenge generation. Returns challenge + allowCredentials. Write test confirming endpoint accessible without token. Verify: returns valid WebAuthn challenge structure.
+- [x] 4.3 Add `/api/auth/register` POST endpoint (requires prior invite consumption). Accepts passkey registration response. Creates user + credential atomically. Consumes invite. Returns session token. Write integration test covering full happy path. Verify: end-to-end register → authenticate works.
+- [x] 4.4 Add `/api/auth/login` POST endpoint (no auth required). Accepts passkey assertion response. Verifies signature, issues session token. Write tests for success, expired challenge, bad signature. Verify: login flow works against seeded test user.
 - [ ] 4.5 Update chat-web-ui to include minimal login form when identity enabled. Detect 401 responses and redirect to login page. Store token in sessionStorage (not localStorage). Write manual verification steps. Verify: browser can complete login flow and reach chat UI.
 
 ## 5. Session scoping and audit attribution

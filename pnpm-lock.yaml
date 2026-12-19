@@ -55,6 +55,9 @@ importers:
       '@my-pi/identity':
         specifier: workspace:*
         version: link:../../packages/identity
+      '@simplewebauthn/server':
+        specifier: ^13.3.3
+        version: 13.3.3
       pg:
         specifier: ^8.13.0
         version: 8.23.1

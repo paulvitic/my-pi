@@ -87,12 +87,11 @@ export class SlidingWindowRateLimiter {
    */
   retryAfterSeconds(key: string): number {
     const now = Date.now();
-    const cutoff = now - this.options.windowMs;
     const entry = this.windows.get(key);
 
     if (!entry || entry.timestamps.length === 0) return 0;
 
-    const oldest = entry.timestamps[0];
+    const oldest = entry.timestamps[0] ?? now;
     const expiry = oldest + this.options.windowMs;
     return Math.max(0, Math.ceil((expiry - now) / 1000));
   }

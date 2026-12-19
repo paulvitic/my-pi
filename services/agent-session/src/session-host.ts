@@ -80,6 +80,8 @@ export class SessionHost {
   private runState: HostState = 'idle';
   private aborting = false;
   private reportedError = false;
+  /** User id of the most recent send, when identity is enabled (audit attribution, task 5.2). */
+  lastUserId: string | undefined;
   /** Disposal of earlier sessions still in progress; a new session waits for it (helper processes hold ports). */
   private disposing: Promise<unknown> = Promise.resolve();
 
@@ -121,11 +123,16 @@ export class SessionHost {
     }
   }
 
-  /** Starts a run in the background; returns immediately. Use `whenIdle()` to await it. */
-  send(text: string): SendResult {
+  /**
+   * Starts a run in the background; returns immediately. Use `whenIdle()` to await it.
+   * When identity is enabled the server passes the authenticated user's id here; it is
+   * recorded for audit attribution (task 5.2) but does not change run behavior yet.
+   */
+  send(text: string, userId?: string): SendResult {
     if (this.runState === 'running') return { ok: false, reason: 'busy' };
     const message = text.trim();
     if (!message) return { ok: false, reason: 'empty' };
+    this.lastUserId = userId;
     this.runState = 'running';
     this.aborting = false;
     this.reportedError = false;

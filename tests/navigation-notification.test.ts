@@ -120,15 +120,15 @@ test('repeated refusals of the same site do not create repeated notifications', 
   await Promise.all([a, b]);
 });
 
-test('clicking the body of a request notification asks the browser to open the popup; other ids are ignored', async () => {
+test('clicking the body of a request notification decides nothing and does not open the popup', async () => {
   const e = setup();
   const pending = start(e, 'https://example.org/');
   await tick();
+  e.notificationClick(idOf('https://example.org'));
   e.notificationClick('some-other-notification');
   assert.equal(e.popupOpens(), 0);
-  e.notificationClick(idOf('https://example.org'));
-  assert.equal(e.popupOpens(), 1);
-  assert.deepEqual(requests(e), ['https://example.org'], 'opening the popup decides nothing');
+  assert.deepEqual(requests(e), ['https://example.org'], 'the request is still waiting');
+  assert.deepEqual(allowed(e), []);
   e.api['resetSiteAccess']();
   await pending;
 });

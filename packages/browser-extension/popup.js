@@ -83,6 +83,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (response) {
         const wasConnectedAndPaired = currentStatus.connected && currentStatus.paired;
+        if (response.startedAt && currentStatus.startedAt && response.startedAt !== currentStatus.startedAt) {
+          console.warn('[Popup] the extension background restarted; in-memory state was reset');
+        }
         currentStatus = response;
         const nowConnectedAndPaired = currentStatus.connected && currentStatus.paired;
 
@@ -172,10 +175,25 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   async function decideSite(type, origin) {
+    const allowing = type === 'allow-origin';
+    let response;
     try {
-      await chrome.runtime.sendMessage({ type, origin });
+      response = await chrome.runtime.sendMessage({ type, origin });
     } catch (err) {
       console.error('Failed to send site decision:', err);
+      response = { success: false, error: 'unreachable' };
+    }
+    // Say what happened: a silent miss looks exactly like a click that was never registered.
+    if (response && response.success) {
+      showDecisionFeedback(allowing ? 'success' : 'rejected', allowing ? `Allowed ${origin} for this session.` : `Dismissed ${origin}.`);
+    } else {
+      const why = {
+        'unknown-request': 'that request is no longer waiting (it timed out, was replaced, or the extension restarted)',
+        forbidden: 'the extension refused the message',
+        unreachable: 'the extension did not answer'
+      }[response && response.error] || 'unknown reason';
+      console.warn('[Popup] site decision not applied:', type, origin, response);
+      showDecisionFeedback('expired', `Could not ${allowing ? 'allow' : 'dismiss'} ${origin}: ${why}.`);
     }
     queryStatus();
   }
@@ -314,6 +332,7 @@ document.addEventListener('DOMContentLoaded', () => {
    * @param {'success'|'rejected'|'expired'} kind
    */
   function showDecisionFeedback(kind, message) {
+    lastDecision.style.display = '';
     lastDecision.className = '';
     lastDecision.classList.add(kind);
     lastDecision.textContent = message;

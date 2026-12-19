@@ -11,7 +11,7 @@ const SCRIPT = readFileSync(join(dir, 'popup.js'), 'utf8');
 
 type Status = Record<string, unknown>;
 
-async function openPopup(initial: Status): Promise<{
+async function openPopup(initial: Status, respond?: (m: Record<string, unknown>) => unknown): Promise<{
   doc: Document;
   sent: Record<string, unknown>[];
   setStatus(s: Status): Promise<void>;
@@ -26,7 +26,13 @@ async function openPopup(initial: Status): Promise<{
     runtime: {
       sendMessage: async (m: Record<string, unknown>) => {
         sent.push(m);
-        return m['type'] === 'get-status' ? status : { success: true };
+        if (m['type'] === 'get-status') return status;
+        if (respond) {
+          const r = respond(m);
+          if (r instanceof Error) throw r;
+          return r;
+        }
+        return { success: true };
       },
     },
     tabs: { query: async () => [] },
@@ -110,4 +116,40 @@ test('the list is not rebuilt on every status poll, so a click that straddles a 
   await p.setStatus(connected({ siteRequests: ['https://a.example', 'https://b.example'] }));
   assert.equal(p.doc.querySelectorAll('#site-request-entries .site-request').length, 2);
   p.close();
+});
+
+const feedback = (doc: Document): string => doc.getElementById('last-decision')!.textContent ?? '';
+
+test('after allowing, the popup says what happened', async () => {
+  const p = await openPopup(connected({ siteRequests: ['https://a.example'] }));
+  p.doc.querySelectorAll<HTMLButtonElement>('#site-request-entries button')[0]!.click();
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(feedback(p.doc), 'Allowed https://a.example for this session.');
+  assert.ok(p.doc.getElementById('last-decision')!.classList.contains('success'));
+  p.close();
+});
+
+test('after dismissing, the popup says so', async () => {
+  const p = await openPopup(connected({ siteRequests: ['https://a.example'] }));
+  p.doc.querySelectorAll<HTMLButtonElement>('#site-request-entries button')[1]!.click();
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(feedback(p.doc), 'Dismissed https://a.example.');
+  p.close();
+});
+
+test('a choice that could not be applied is explained, not silently dropped', async () => {
+  const cases: [unknown, RegExp][] = [
+    [{ success: false, error: 'unknown-request' }, /Could not allow https:\/\/a\.example: that request is no longer waiting/],
+    [{ success: false, error: 'forbidden' }, /the extension refused the message/],
+    [new Error('Could not establish connection'), /the extension did not answer/],
+    [{ success: false }, /unknown reason/],
+  ];
+  for (const [response, expected] of cases) {
+    const p = await openPopup(connected({ siteRequests: ['https://a.example'] }), (m) => (m['type'] === 'allow-origin' ? response : { success: true }));
+    p.doc.querySelectorAll<HTMLButtonElement>('#site-request-entries button')[0]!.click();
+    await new Promise((r) => setTimeout(r, 40));
+    assert.match(feedback(p.doc), expected);
+    assert.ok(p.doc.getElementById('last-decision')!.classList.contains('expired'));
+    p.close();
+  }
 });

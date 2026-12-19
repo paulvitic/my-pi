@@ -162,6 +162,10 @@ function isOwnExtensionPage(sender) {
   return Boolean(sender) && sender.id === chrome.runtime.id && !sender.tab;
 }
 
+// When this background process started. If the popup sees it change, the extension restarted
+// and everything held in memory (pairing, bridged tab, allowed sites) was lost.
+const EXTENSION_STARTED_AT = Date.now();
+
 let ws = null;
 let reconnectTimer = null;
 let paired = false;
@@ -1140,16 +1144,8 @@ function handleSiteNotificationButton(notificationId, buttonIndex) {
 
 chrome.notifications.onButtonClicked?.addListener(handleSiteNotificationButton);
 
-// Clicking the body of the notification brings up the popup where the browser allows it.
-chrome.notifications.onClicked?.addListener((notificationId) => {
-  if (typeof notificationId !== 'string' || !notificationId.startsWith(SITE_NOTIFICATION_PREFIX)) return;
-  try {
-    const opened = chrome.action?.openPopup?.();
-    if (opened && typeof opened.catch === 'function') opened.catch(() => {});
-  } catch (err) {
-    // The browser may require the popup to be opened by the user: the notification buttons still work.
-  }
-});
+// Clicking the body of the notification does nothing: only its two buttons decide. (Opening the
+// popup from the click made it appear without focus, so the first click in it was lost.)
 
 /**
  * Clear the bridge when the bridged tab is closed and notify the user.
@@ -1184,6 +1180,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       url: SERVER_URL,
       userDisconnected: userDisconnected,
       bridgedTabId: bridgedTabId,
+      startedAt: EXTENSION_STARTED_AT,
       // Pending approval proposal (id, name, params, description, expiresAt)
       // or null when no decision is awaiting the user.
       pendingProposal: publicProposalState(pendingProposal),

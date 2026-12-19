@@ -73,3 +73,17 @@ test('the popup\'s own sender is accepted (control)', async () => {
   const e = withRequests('https://a.example');
   assert.deepEqual(await e.runtimeMessage({ type: 'allow-origin', origin: 'https://a.example' }, POPUP_SENDER), { success: true });
 });
+
+test('get-status says when the background process started, and it does not change between polls', async () => {
+  const e = createExtension();
+  const a = (await e.runtimeMessage({ type: 'get-status' })) as { startedAt: number };
+  await new Promise((r) => setTimeout(r, 15));
+  const b = (await e.runtimeMessage({ type: 'get-status' })) as { startedAt: number };
+  assert.equal(typeof a.startedAt, 'number');
+  assert.ok(a.startedAt > 1_700_000_000_000);
+  assert.equal(a.startedAt, b.startedAt);
+  const other = createExtension(); // a restarted background process
+  await new Promise((r) => setTimeout(r, 5));
+  const later = (await other.runtimeMessage({ type: 'get-status' })) as { startedAt: number };
+  assert.ok(later.startedAt >= a.startedAt);
+});

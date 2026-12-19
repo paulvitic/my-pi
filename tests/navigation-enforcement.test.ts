@@ -24,7 +24,7 @@ test('a navigation to a new site is refused before anything reaches the browser'
   assert.equal(r.outcome, 'failure');
   assert.equal(r.data?.['error'], 'origin-not-allowed');
   assert.equal(r.data?.['origin'], 'https://attacker.example');
-  assert.match(String(r.data?.['message']), /Ask the user to allow it in the browser extension, then try again/);
+  assert.match(String(r.data?.['message']), /Ask the user to click "Allow for this session" for it in the browser extension, wait until they say they have done so, then try again/);
   assert.equal(e.calls.tabsUpdate.length, 0, 'tabs.update must not be called');
   assert.equal(e.calls.executeScript, 0, 'no page scripting either');
   assert.deepEqual(e.plain(e.api['requests']()), ['https://attacker.example']);

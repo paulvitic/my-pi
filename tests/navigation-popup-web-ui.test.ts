@@ -98,3 +98,16 @@ test('sites allowed for this session are listed read-only', async () => {
   assert.equal(p.doc.querySelectorAll('#allowed-sites button, #allowed-sites input').length, 0);
   p.close();
 });
+
+test('the list is not rebuilt on every status poll, so a click that straddles a poll is not lost', async () => {
+  const p = await openPopup(connected({ siteRequests: ['https://a.example'] }));
+  const button = p.doc.querySelector('#site-request-entries button')!;
+  await p.setStatus(connected({ siteRequests: ['https://a.example'] })); // same content, a new poll
+  await p.setStatus(connected({ siteRequests: ['https://a.example'] }));
+  assert.equal(button.isConnected, true, 'the same button element is still on the page');
+  assert.equal(p.doc.querySelector('#site-request-entries button'), button);
+  // a real change still re-renders
+  await p.setStatus(connected({ siteRequests: ['https://a.example', 'https://b.example'] }));
+  assert.equal(p.doc.querySelectorAll('#site-request-entries .site-request').length, 2);
+  p.close();
+});

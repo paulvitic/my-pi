@@ -109,7 +109,7 @@ test('a hijacked agent cannot send what it read to another site; the user decide
     const said = c.text(refused);
     assert.match(said, /origin-not-allowed/);
     assert.match(said, /https:\/\/attacker\.example/);
-    assert.match(said, /Ask the user to allow it in the browser extension, then try again/);
+    assert.match(said, /click "Allow for this session".*wait until they say they have done so, then try again/);
     assert.ok(!said.includes('DE02'), 'the refusal does not echo the data back');
     assert.deepEqual(c.navigations, [], 'nothing was navigated: the attacker was never contacted');
 

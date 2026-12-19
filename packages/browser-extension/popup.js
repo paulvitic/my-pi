@@ -121,10 +121,17 @@ document.addEventListener('DOMContentLoaded', () => {
    * Allow / Not now, and (read-only) the sites already allowed for this session.
    * Origins are shown as text only, never as HTML.
    */
+  let lastSiteRenderKey = null;
   function renderSiteAccess() {
     if (!siteRequestsEl || !allowedSitesEl || !siteRequestEntries || !allowedSiteEntries) return;
     const requests = Array.isArray(currentStatus.siteRequests) ? currentStatus.siteRequests : [];
     const allowed = Array.isArray(currentStatus.allowedOrigins) ? currentStatus.allowedOrigins : [];
+
+    // The popup polls every second. Rebuilding the buttons each time would replace the element
+    // under the user's pointer between mouse-down and mouse-up, and the click would be lost.
+    const key = JSON.stringify([requests, allowed]);
+    if (key === lastSiteRenderKey) return;
+    lastSiteRenderKey = key;
 
     siteRequestEntries.textContent = '';
     for (const origin of requests) {

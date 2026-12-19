@@ -658,7 +658,7 @@ async function executeNavigate(tab, params, { userApproved = false } = {}) {
         data: {
           error: 'origin-not-allowed',
           origin: verdict.origin,
-          message: `The site ${verdict.origin} is not allowed for this session. Ask the user to allow it in the browser extension, then try again.`
+          message: `The site ${verdict.origin} is not allowed for this session. Ask the user to click "Allow for this session" for it in the browser extension, wait until they say they have done so, then try again.`
         }
       };
     }

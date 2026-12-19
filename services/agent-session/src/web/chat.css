@@ -25,3 +25,13 @@ button.secondary { background: transparent; color: var(--accent); }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 button[hidden] { display: none; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* --- login/register overlay (identity enabled, no session yet) --- */
+.auth-overlay[hidden] { display: none; }
+.auth-overlay { position: fixed; inset: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 1rem; z-index: 10; }
+.auth-panel { width: 100%; max-width: 24rem; display: flex; flex-direction: column; gap: 0.75rem; }
+.auth-panel h1 { font-size: 1.3rem; margin: 0; }
+.auth-panel h2 { font-size: 1rem; margin: 0.5rem 0 0; }
+.auth-form { display: flex; flex-direction: column; gap: 0.5rem; }
+.auth-form label { font-size: 0.9rem; }
+.auth-form input { font: inherit; padding: 0.5rem; border: 1px solid var(--border); border-radius: 0.5rem; background: var(--bot); color: inherit; }
+.auth-register { border-top: 1px solid var(--border); padding-top: 0.75rem; }

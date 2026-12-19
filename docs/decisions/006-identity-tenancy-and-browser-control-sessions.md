@@ -2,7 +2,7 @@
 type: Reference
 title: "ADR 006: Identity, Tenancy, Browser-Control Sessions and Extension Pairing"
 tags: [my-pi]
-status: stable
+status: partially-built
 generated: { by: pi/claude-opus-4-6, at: 2026-12-19T12:03:59Z }
 verified: { by: human:paul, at: 2026-12-19T12:03:59Z }
 sources:

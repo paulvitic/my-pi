@@ -14,6 +14,9 @@
     "smoke": "node src/smoke.ts"
   },
   "dependencies": {
-    "@earendil-works/pi-coding-agent": "1.10.0"
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@my-pi/identity": "workspace:*",
+    "@simplewebauthn/server": "^13.3.3",
+    "pg": "^8.13.0"
   }
 }

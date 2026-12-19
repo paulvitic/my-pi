@@ -1,5 +1,13 @@
 # Vault Update Log
 
+## 2026-12-20
+
+* **Update**: `add-user-identity-and-beta-access` change implementation in progress. Identity core package complete:
+  domain types, DatabaseAdapter contract (in-memory + PostgreSQL), WebAuthn verification via @simplewebauthn/server,
+  opaque session tokens, invite mint/consume with audit logging, sliding-window rate limiter, migration runner.
+  38 tests passing across identity package. HTTP integration (task group 4) and session scoping (group 5) deferred
+  to next focused effort. ADR 006 status updated to "partially-built". Auth model doc reflects built vs. deferred items.
+
 ## 2026-12-19
 
 * **Update**: Archive-time sync for `platform-foundations-decisions` (vault_sync gate). The

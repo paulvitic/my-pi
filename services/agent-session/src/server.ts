@@ -18,16 +18,18 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { InvalidTokenError, type UserContext } from '@my-pi/identity';
 import type { HistoryEntry, ServiceEvent } from './types.ts';
 import type { ResetResult, SendResult, StopResult } from './session-host.ts';
+import { authorizeRequest, sendUnauthorized, type AuthOptions } from './auth-middleware.ts';
 
 /** The part of the session host the server needs (the real `SessionHost` satisfies it). */
 export interface ChatHost {
   readonly state: 'idle' | 'running';
   subscribe(listener: (event: ServiceEvent) => void): () => void;
-  send(text: string): SendResult;
+  send(text: string, userId?: string): SendResult;
   stop(): Promise<StopResult>;
-  reset(): ResetResult;
+  reset(userId?: string): ResetResult;
   history(): HistoryEntry[];
 }
 
@@ -39,6 +41,35 @@ export interface ServerOptions {
   readonly port: number;
   /** Milliseconds between event-stream keep-alive comments. */
   readonly heartbeatMs?: number;
+  /** Identity configuration. Absent = identity disabled (pre-identity behavior, zero change). */
+  readonly auth?: AuthOptions;
+  /** Handler for /api/auth/* endpoints. Required when auth.enabled is true. */
+  readonly authRoutes?: AuthRouteHandler;
+  /** Optional structured log sink for audit attribution (task 5.2). Receives one JSON line per authenticated request. */
+  readonly onAudit?: (entry: AuditEntry) => void;
+  /** Bulk session revocation for admin/owner use (task 5.3). Required when identity is enabled and bulk revoke is desired. */
+  readonly revokeSessions?: (userId: string) => Promise<number>;
+}
+
+/** A single audit record for an authenticated API request. */
+export interface AuditEntry {
+  readonly timestamp: string;
+  readonly method: string;
+  readonly path: string;
+  readonly userId: string | undefined;
+  readonly statusCode: number;
+}
+
+/** Parsed JSON body of an authenticated request, plus the verified user when identity is on. */
+export interface AuthedRequest {
+  readonly body: Record<string, unknown> | undefined;
+  readonly user: UserContext | undefined;
+}
+
+/** Contract for the /api/auth/* endpoint family (challenge/register/login). */
+export interface AuthRouteHandler {
+  /** Handle an /api/auth/* request. The response must be fully written by the handler. */
+  handle(path: string, method: string, req: IncomingMessage, res: ServerResponse): Promise<void>;
 }
 
 export interface RunningServer {
@@ -58,6 +89,9 @@ const STATIC_FILES: Readonly<Record<string, { file: string; type: string }>> = {
   '/chat.css': { file: 'chat.css', type: 'text/css; charset=utf-8' },
   '/chat-core.js': { file: 'chat-core.js', type: 'text/javascript; charset=utf-8' },
   '/chat-ui.js': { file: 'chat-ui.js', type: 'text/javascript; charset=utf-8' },
+  '/auth.js': { file: 'auth.js', type: 'text/javascript; charset=utf-8' },
+  '/login.js': { file: 'login.js', type: 'text/javascript; charset=utf-8' },
+  '/webauthn.js': { file: 'webauthn.js', type: 'text/javascript; charset=utf-8' },
 };
 
 /** Scripts, styles and connections only from this origin; nothing may embed the page. */
@@ -101,6 +135,7 @@ function readBody(req: IncomingMessage): Promise<string> {
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
   const { host, staticDir } = options;
+  const authOptions: AuthOptions = options.auth ?? { enabled: false };
   let ownPort = 0;
 
   /** Host header must be a loopback name with this server's port (defeats DNS rebinding). */
@@ -148,6 +183,49 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 
     if (!path.startsWith('/api/')) return sendJson(res, 404, { error: 'not-found' });
 
+    // --- identity auth endpoints (public; no bearer required) ---
+    if (path.startsWith('/api/auth/')) {
+      if (!authOptions.enabled) return sendJson(res, 404, { error: 'not-found' });
+      if (!options.authRoutes) return sendJson(res, 500, { error: 'internal' });
+      await options.authRoutes.handle(path, method, req, res);
+      return;
+    }
+
+    // --- authenticate protected routes when identity is enabled ---
+    let user: UserContext | undefined;
+    if (authOptions.enabled) {
+      try {
+        const outcome = await authorizeRequest(req, authOptions);
+        user = outcome.user;
+      } catch (err) {
+        if (err instanceof InvalidTokenError) return sendUnauthorized(res);
+        throw err;
+      }
+    }
+
+    // Audit attribution hook (task 5.2): emit a structured entry for each authenticated API request.
+    // Uses a 'finish' listener so we capture the actual status code without threading it through
+    // every response path.
+    const audit = options.onAudit;
+    if (audit && path.startsWith('/api/') && !path.startsWith('/api/auth/')) {
+      res.once('finish', () => {
+        audit({ timestamp: new Date().toISOString(), method, path, userId: user?.userId, statusCode: res.statusCode });
+      });
+    }
+
+    // --- admin: bulk session revocation (task 5.3) ---
+    if (path === '/api/sessions' && method === 'DELETE') {
+      if (!options.revokeSessions) return sendJson(res, 404, { error: 'not-found' });
+      const targetUserId = url.searchParams.get('userId');
+      if (!targetUserId) return sendJson(res, 400, { error: 'userId-required' });
+      try {
+        const count = await options.revokeSessions(targetUserId);
+        return sendJson(res, 200, { revoked: count });
+      } catch {
+        return sendJson(res, 500, { error: 'internal' });
+      }
+    }
+
     // --- reads ---
     if (path === '/api/events') {
       if (method !== 'GET') return sendJson(res, 405, { error: 'method-not-allowed' });
@@ -193,7 +271,10 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         return sendJson(res, 200, { stopped: (await host.stop()) === 'stopped' });
       }
       if (path === '/api/reset') {
-        return host.reset() === 'ok' ? sendJson(res, 200, { ok: true }) : sendJson(res, 409, { error: 'busy' });
+        const resetResult = host.reset(user?.userId);
+        if (resetResult === 'ok') return sendJson(res, 200, { ok: true });
+        if (resetResult === 'forbidden') return sendJson(res, 403, { error: 'session-owned-by-another-user' });
+        return sendJson(res, 409, { error: 'busy' });
       }
 
       let message: unknown;
@@ -204,7 +285,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         return sendJson(res, 400, { error: 'invalid-json' });
       }
       if (typeof message !== 'string') return sendJson(res, 400, { error: 'message-required' });
-      const result = host.send(message);
+      const result = host.send(message, user?.userId);
       if (result.ok) return sendJson(res, 202, { ok: true });
       return result.reason === 'busy' ? sendJson(res, 409, { error: 'busy' }) : sendJson(res, 400, { error: 'empty-message' });
     }

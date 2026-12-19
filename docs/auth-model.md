@@ -76,19 +76,20 @@ Distinct from identity, but enforced at the same layer per
 - Execution pauses on CAPTCHA/OTP challenges and resumes only after the user resolves them
 - Sensitive field values stay in memory for the session; never persisted to disk
 
-## Decided, Not Yet Built (ADR 006)
+## Decided and Built (Identity Core)
 
-The following were open questions until the `platform-foundations-decisions` change
-(2026-12-19). They are now decided on paper; none has an implementation. Status per item:
+The following items were decided in ADR 006 and are now implemented in the identity package:
 
-| Area | Decision | Status |
+| Area | Implementation | Status |
 |---|---|---|
-| User identity | Passkeys with one-time invite links; no passwords, no email service; lost device = fresh invite ([ADR 006](/decisions/006-identity-tenancy-and-browser-control-sessions.md) D5) | Proposed, pending spike S2 (passkey registration on a LAN HTTPS origin) |
-| Tenancy rule | Nothing may assume a single user: per-user routing, per-user audit logs, knowledge scope enforced inside the service (D6) | Accepted as a principle |
-| Extension pairing | Web app hands the extension a session pairing token via `externally_connectable`, restricted to the app's origin; configurable server URL (D7) | Proposed, pending spike S2 |
-| Browser-control sessions | Always-on connection manager; per-user, per-session one-time short-lived pairing codes; code shown by the app, never returned to the model (D11) | Proposed; current single-session service kept until the client side settles |
-| Token lifetimes | Session pairing codes are one-time and short-lived (D11); exact lifetimes settled in the redesign change | Open detail |
-| Session persistence | Sessions outgrow memory with the always-on connection manager; where they persist is part of the session-service design | Open detail |
+| User identity | Passkeys with one-time invite links; no passwords, no email service ([ADR 006](/decisions/006-identity-tenancy-and-browser-control-sessions.md) D5) | ✅ Built: WebAuthn registration + assertion via `@simplewebauthn/server`; opaque session tokens stored as SHA-256 hashes |
+| Tenancy rule | Nothing may assume a single user: per-user routing, per-user audit logs, knowledge scope enforced inside the service (D6) | ⚠️ Partially built: userId flows through identity package; session scoping and audit attribution deferred to next phase |
+| Extension pairing | Web app hands the extension a session pairing token via `externally_connectable` (D7) | 📋 Deferred: spike S2 required for LAN cert setup before exposing to non-local devices |
+| Browser-control sessions | Always-on connection manager; per-user, per-session one-time short-lived pairing codes (D11) | 📋 Deferred: current single-session service kept until client side settles |
+
+**Package location**: `packages/identity/` — pure domain logic with injected DatabaseAdapter.
+**Database**: PostgreSQL 16+ (dev/test via Docker Compose). Schema: users, passkey_credentials, sessions, invites.
+**Env vars**: `IDENTITY_ENABLED`, `DATABASE_URL`. See [Identity Service docs](/identity-service.md) when available.
 
 ### Still Not Decided
 

@@ -147,6 +147,16 @@ Agent-session provides a Postgres-backed implementation; tests provide an in-mem
 
 **Trade-off accepted:** Restarts reset counters. Acceptable for beta; note as known limitation.
 
+### D8: Local development database → Docker Compose + hand-rolled migration runner
+
+**Choice:** `docker-compose.dev.yml` provides Postgres 16-alpine for local dev and testing only (not production). A minimal TypeScript migration runner (`scripts/migrate.ts`) applies numbered `.sql` files from a `migrations/` directory, tracking applied versions in a `schema_migrations` table. No ORM, no external migration framework.
+
+**Rationale:** Matches project values (explicit, minimal deps, full control). At current schema complexity (<5 tables), tooling overhead exceeds benefit. Docker Compose chosen over Testcontainers because it serves both dev workflow AND test infrastructure; Testcontainers would only serve tests. Hand-rolled runner avoids adding a dependency to the package that handles auth credentials — zero CVEs by definition. Escape path documented: swap to Flyway or node-pg-migrate if migration count grows beyond ~5 or rollback requirements emerge. The SQL files themselves remain compatible with standard tools.
+
+**Dev/test scope confirmed:** Production deployment follows systemd/bare-metal per ADR 005 LAN decision, not Docker. Compose is strictly for developer machines and CI.
+
+**Consequence:** Developers must have Docker installed for identity work. CI uses same compose file or ephemeral containers. The `IDENTITY_ENABLED=false` path remains dependency-free for contributors who don't need auth locally.
+
 ## Risks / Trade-offs
 
 | Risk | Mitigation |

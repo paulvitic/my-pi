@@ -11,15 +11,21 @@
  *   AGENT_SESSION_PI_DIR      host Pi directory, read-only, for model definitions and the default model
  *                             (default: Pi's own agent directory)
  *   BROWSER_CONTROL_PORT      WebSocket port the browser extension connects to (default 8765)
+ *   IDENTITY_ENABLED          "true" enables passkey authentication (default: off); requires DATABASE_URL
+ *   DATABASE_URL              Postgres connection string for identity persistence (required when enabled)
+ *   IDENTITY_ORIGIN           Origin WebAuthn verifies against (default http://localhost:<port>; override for non-loopback)
  */
 
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import pg from 'pg';
+import { PostgresDatabaseAdapter } from '@my-pi/identity';
 import { AgentConfigError, MCP_SERVER_NAME, createSessionFactory, type AgentOptions, type McpServerDefinition } from './agent.ts';
+import { createAuthRoutes } from './auth-routes.ts';
 import { watchPairingCode } from './pairing-watch.ts';
-import { startServer, type RunningServer } from './server.ts';
+import { startServer, type AuditEntry, type RunningServer } from './server.ts';
 import { SessionHost } from './session-host.ts';
 import { SYSTEM_PROMPT } from './system-prompt.ts';
 import type { SessionFactory } from './types.ts';
@@ -36,7 +42,16 @@ export interface ServiceConfig {
   readonly model?: string;
   readonly stateDir: string;
   readonly piDir?: string;
+  /** IDENTITY_ENABLED — passkey authentication on protected endpoints (default off). */
+  readonly identityEnabled?: boolean;
+  /** Postgres connection string for identity persistence; required when identityEnabled. */
+  readonly databaseUrl?: string;
+  /** Origin WebAuthn verifies against (default http://localhost:<port>). */
+  readonly identityOrigin?: string;
 }
+
+/** How long to wait for the identity database to answer before refusing to start. */
+export const DATABASE_CHECK_TIMEOUT_MS = 3000;
 
 export class ConfigError extends Error {
   constructor(message: string) {
@@ -54,19 +69,46 @@ function parsePort(name: string, raw: string | undefined, fallback: number, min:
   return port;
 }
 
+function parseBool(name: string, raw: string | undefined): boolean {
+  if (raw === undefined || raw === '') return false;
+  const lower = raw.trim().toLowerCase();
+  if (lower === 'true') return true;
+  if (lower === 'false') return false;
+  throw new ConfigError(`${name} must be "true" or "false" (got "${raw}").`);
+}
+
 export function loadConfig(env: Readonly<Record<string, string | undefined>>, home: string = homedir()): ServiceConfig {
   const port = parsePort('PORT', env['PORT'], DEFAULT_PORT, 0);
   const browserControlPort = parsePort('BROWSER_CONTROL_PORT', env['BROWSER_CONTROL_PORT'], DEFAULT_BROWSER_CONTROL_PORT, 1);
   const stateBase = env['XDG_STATE_HOME'] || join(home, '.local', 'state');
   const model = env['AGENT_SESSION_MODEL'];
   const piDir = env['AGENT_SESSION_PI_DIR'];
+  const identityEnabled = parseBool('IDENTITY_ENABLED', env['IDENTITY_ENABLED']);
+  const databaseUrl = env['DATABASE_URL'] ?? '';
+  const identityOrigin = env['IDENTITY_ORIGIN'];
   return {
     port,
     browserControlPort,
     stateDir: env['AGENT_SESSION_STATE_DIR'] || join(stateBase, 'my-pi', 'agent-session'),
     ...(model ? { model } : {}),
     ...(piDir ? { piDir } : {}),
+    ...(identityEnabled ? { identityEnabled, databaseUrl } : {}),
+    ...(identityOrigin !== undefined && identityOrigin !== '' ? { identityOrigin } : {}),
   };
+}
+
+/**
+ * Fail fast when identity is on but DATABASE_URL is missing (task 1.2). Kept separate from
+ * loadConfig so programmatic callers that build a ServiceConfig directly are unaffected.
+ */
+export function validateIdentityConfig(config: ServiceConfig): void {
+  if (config.identityEnabled && (config.databaseUrl === undefined || config.databaseUrl === '')) {
+    throw new ConfigError(
+      'IDENTITY_ENABLED=true requires DATABASE_URL (a Postgres connection string). '
+      + 'For local development start the dev database with `docker compose -f docker-compose.dev.yml up -d` '
+      + 'and set DATABASE_URL=postgres://my_pi:dev_only_not_secret@localhost:5432/my_pi_identity.',
+    );
+  }
 }
 
 export interface StartDeps {
@@ -105,9 +147,51 @@ export function browserControlServer(config: ServiceConfig): McpServerDefinition
   };
 }
 
+/** Identity wiring built at startup when IDENTITY_ENABLED=true (design D1/D3). */
+interface IdentityWiring {
+  readonly pool: pg.Pool;
+  readonly adapter: PostgresDatabaseAdapter;
+}
+
+/**
+ * Build the identity persistence backend and refuse to start when it cannot be reached.
+ * No silent unauthenticated fallback: an open port without authentication under a
+ * configuration that asked for identity would be a security footgun (design D2).
+ */
+async function connectIdentityDatabase(databaseUrl: string): Promise<IdentityWiring> {
+  const pool = new pg.Pool({ connectionString: databaseUrl, connectionTimeoutMillis: DATABASE_CHECK_TIMEOUT_MS });
+  try {
+    await pool.query('SELECT 1');
+  } catch (err) {
+    await pool.end().catch(() => {});
+    throw new ConfigError(
+      `IDENTITY_ENABLED=true but the identity database is not reachable: ${err instanceof Error ? err.message : String(err)}. `
+      + 'Check DATABASE_URL and that the database is running (docker compose -f docker-compose.dev.yml up -d), '
+      + 'then run `pnpm migrate:identity` if this is a fresh database.',
+    );
+  }
+  return { pool, adapter: new PostgresDatabaseAdapter(pool) };
+}
+
+/** WebAuthn relying-party settings derived from the listen address (design D3). */
+function webauthnOptions(config: ServiceConfig): { rpName: string; rpID: string; origin: string } {
+  const origin = config.identityOrigin ?? `http://localhost:${config.port === 0 ? DEFAULT_PORT : config.port}`;
+  let rpID = 'localhost';
+  try {
+    rpID = new URL(origin).hostname;
+  } catch {
+    // Keep the loopback default for anything unparseable; WebAuthn verification will fail loudly.
+  }
+  return { rpName: 'my-pi', rpID, origin };
+}
+
 /** Fails fast (before binding any port) when the model is not usable. */
 export async function startService(config: ServiceConfig, deps: StartDeps = {}): Promise<RunningService> {
   const log = deps.log ?? (() => {});
+  // Identity first: fail before creating state directories or spawning the agent when
+  // the flag is on but the database cannot serve it.
+  validateIdentityConfig(config);
+  const identity = config.identityEnabled ? await connectIdentityDatabase(config.databaseUrl as string) : undefined;
   mkdirSync(config.stateDir, { recursive: true, mode: 0o700 });
   // A neutral, empty working directory: no project config can be discovered from it.
   const cwd = mkdtempSync(join(tmpdir(), 'agent-session-'));
@@ -133,14 +217,28 @@ export async function startService(config: ServiceConfig, deps: StartDeps = {}):
   const host = new SessionHost(factory, { eager: true, onStartError: (err) => log(`Warning: could not start the conversation yet (${err instanceof Error ? err.message : String(err)}); it will be retried with the first message.`) });
   let server: RunningServer;
   try {
-    server = await startServer({ host, staticDir: deps.staticDir ?? DEFAULT_STATIC_DIR, port: config.port });
+    server = await startServer({
+      host,
+      staticDir: deps.staticDir ?? DEFAULT_STATIC_DIR,
+      port: config.port,
+      ...(identity
+        ? {
+            auth: { enabled: true, adapter: identity.adapter },
+            authRoutes: createAuthRoutes({ adapter: identity.adapter, ...webauthnOptions(config) }),
+            onAudit: (entry: AuditEntry) => log(`audit ${entry.method} ${entry.path} user=${entry.userId ?? 'anonymous'} -> ${entry.statusCode}`),
+            revokeSessions: (userId: string) => identity.adapter.revokeAllSessionsForUser(userId),
+          }
+        : {}),
+    });
   } catch (err) {
     await host.dispose();
+    if (identity) await identity.pool.end().catch(() => {});
     rmSync(cwd, { recursive: true, force: true });
     throw err;
   }
   const modelName = (factory as { modelName?: string }).modelName;
   if (modelName) log(`Model: ${modelName}`);
+  if (identity) log('Identity: enabled (passkey login required for protected endpoints)');
   log(`Chat page: ${server.url}`);
   log(`State directory: ${config.stateDir}`);
   let pairing: { stop(): void } | undefined;
@@ -158,6 +256,7 @@ export async function startService(config: ServiceConfig, deps: StartDeps = {}):
       pairing?.stop();
       await server.close();
       await host.dispose();
+      if (identity) await identity.pool.end().catch(() => {});
       rmSync(cwd, { recursive: true, force: true });
     },
   };

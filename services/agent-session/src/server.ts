@@ -76,6 +76,9 @@ const STATIC_FILES: Readonly<Record<string, { file: string; type: string }>> = {
   '/chat.css': { file: 'chat.css', type: 'text/css; charset=utf-8' },
   '/chat-core.js': { file: 'chat-core.js', type: 'text/javascript; charset=utf-8' },
   '/chat-ui.js': { file: 'chat-ui.js', type: 'text/javascript; charset=utf-8' },
+  '/auth.js': { file: 'auth.js', type: 'text/javascript; charset=utf-8' },
+  '/login.js': { file: 'login.js', type: 'text/javascript; charset=utf-8' },
+  '/webauthn.js': { file: 'webauthn.js', type: 'text/javascript; charset=utf-8' },
 };
 
 /** Scripts, styles and connections only from this origin; nothing may embed the page. */

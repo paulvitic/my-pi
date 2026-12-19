@@ -21,19 +21,25 @@ import { InMemoryDatabaseAdapter, mintInvite } from '../packages/identity/src/in
 
 const STATIC_DIR = new URL('../services/agent-session/src/web', import.meta.url).pathname;
 
+import type { SendResult, StopResult, ResetResult } from '../services/agent-session/src/session-host.ts';
+import type { HistoryEntry, ServiceEvent } from '../services/agent-session/src/types.ts';
+
 class FakeHost {
-  state: 'idle' | 'running' = 'idle';
-  private listeners = new Set<(e: any) => void>();
-  send(text: string, _userId?: string): { ok: boolean; reason?: string } {
-    if (this.state === 'running') return { ok: false, reason: 'busy' };
-    this.state = 'running';
-    setTimeout(() => { this.state = 'idle'; }, 10);
+  readonly state: 'idle' | 'running' = 'idle';
+  private running = false;
+  lastUserId?: string;
+  private listeners = new Set<(e: ServiceEvent) => void>();
+  send(_text: string, userId?: string): SendResult {
+    if (this.running) return { ok: false, reason: 'busy' };
+    this.lastUserId = userId;
+    this.running = true;
+    setTimeout(() => { this.running = false; }, 10);
     return { ok: true };
   }
-  subscribe(fn: (e: any) => void): () => void { this.listeners.add(fn); return () => this.listeners.delete(fn); }
-  async stop(): Promise<string> { return 'stopped'; }
-  reset(): string { return 'ok'; }
-  history(): unknown[] { return []; }
+  subscribe(listener: (event: ServiceEvent) => void): () => void { this.listeners.add(listener); return () => this.listeners.delete(listener); }
+  async stop(): Promise<StopResult> { return 'stopped'; }
+  reset(): ResetResult { return 'ok'; }
+  history(): HistoryEntry[] { return []; }
 }
 
 async function boot(authEnabled: boolean, adapter?: InMemoryDatabaseAdapter): Promise<RunningServer> {

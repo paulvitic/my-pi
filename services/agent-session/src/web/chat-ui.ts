@@ -18,11 +18,23 @@ import {
   type ChatMessage,
   type ChatState,
 } from './chat-core.ts';
+import { createTokenStore, authHeader, type AuthFetchLike } from './auth.ts';
+import { mountLogin, type MountedLogin } from './login.ts';
 
 export interface MountOptions {
-  readonly fetch: typeof fetch;
+  readonly fetch: AuthFetchLike;
   /** Delay before re-opening the event stream after it drops. */
   readonly retryMs?: number;
+  /**
+   * Storage for the session token (sessionStorage in production). When absent and identity is
+   * enabled, a 401 reveals the login overlay instead of reloading.
+   */
+  readonly storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+  /**
+   * Force the identity-enabled code path on regardless of server responses (tests).
+   * In production the page discovers auth by observing a 401 from /api/history.
+   */
+  readonly identityEnabled?: boolean;
 }
 
 export interface Mounted {
@@ -41,6 +53,8 @@ function byId<T extends HTMLElement>(doc: Document, id: string): T {
 export function mount(doc: Document, options: MountOptions): Mounted {
   const doFetch = options.fetch;
   const retryMs = options.retryMs ?? 1500;
+  const tokens = createTokenStore(options.storage);
+
 
   const messagesEl = byId<HTMLElement>(doc, 'messages');
   const approvalEl = byId<HTMLElement>(doc, 'approval');
@@ -103,17 +117,47 @@ export function mount(doc: Document, options: MountOptions): Mounted {
     render();
   }
 
+  /** Headers for an API request, including the bearer token when one exists. */
+  function apiHeaders(extra: Record<string, string> = {}): Record<string, string> {
+    return { ...extra, ...(authHeader(tokens.get()) ?? {}) };
+  }
+
   async function postJson(path: string, body: unknown): Promise<Response | undefined> {
     try {
-      return await doFetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      return await doFetch(path, {
+        method: 'POST',
+        headers: apiHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(body),
+      });
     } catch {
       return undefined;
     }
   }
 
+  /** Show the login overlay and stop the chat UI; called when the server rejects our token. */
+  let loginUi: MountedLogin | undefined;
+  function showLogin(): void {
+    if (loginUi) return;
+    closed = true;
+    abort?.abort();
+    const overlay = doc.getElementById('auth-overlay');
+    const mainEl = doc.getElementById('chat-main');
+    if (overlay) overlay.hidden = false;
+    if (mainEl) mainEl.hidden = true;
+    loginUi = mountLogin(doc, {
+      fetch: doFetch,
+      storage: options.storage,
+      onSuccess: () => doc.location.reload(),
+    });
+  }
+
   async function loadHistory(): Promise<void> {
     try {
-      const res = await doFetch('/api/history');
+      const res = await doFetch('/api/history', { headers: apiHeaders() });
+      if (res.status === 401) {
+        showLogin();
+        return;
+      }
       if (!res.ok) return;
       const data = (await res.json()) as { messages?: ChatMessage[]; running?: boolean };
       dispatch({ type: 'history', messages: data.messages ?? [], running: data.running === true });
@@ -132,7 +176,11 @@ export function mount(doc: Document, options: MountOptions): Mounted {
     while (!closed) {
       abort = new AbortController();
       try {
-        const res = await doFetch('/api/events', { signal: abort.signal });
+        const res = await doFetch('/api/events', { signal: abort.signal, headers: apiHeaders() });
+        if (res.status === 401) {
+          showLogin();
+          return;
+        }
         if (res.ok && res.body) {
           await loadHistory(); // catch up on anything missed before (re)connecting
           if (first) {
@@ -163,6 +211,10 @@ export function mount(doc: Document, options: MountOptions): Mounted {
     input.value = '';
     dispatch({ type: 'user-message', text });
     void postJson('/api/messages', { message: text }).then((res) => {
+      if (res?.status === 401) {
+        showLogin();
+        return;
+      }
       if (!res || !res.ok) dispatch({ type: 'send-failed', message: describeSendFailure(res?.status) });
     });
   });
@@ -182,6 +234,10 @@ export function mount(doc: Document, options: MountOptions): Mounted {
   newChatBtn.addEventListener('click', () => {
     if (state.running) return;
     void postJson('/api/reset', {}).then((res) => {
+      if (res?.status === 401) {
+        showLogin();
+        return;
+      }
       if (res?.ok) dispatch({ type: 'reset' });
       else dispatch({ type: 'notice', message: describeSendFailure(res?.status) });
     });

@@ -7,7 +7,29 @@
   <link rel="stylesheet" href="/chat.css">
 </head>
 <body>
-  <main class="chat">
+  <!-- Login/register overlay: shown when identity is enabled and no session token exists. -->
+  <div id="auth-overlay" class="auth-overlay" hidden>
+    <main class="auth-panel">
+      <h1>Sign in</h1>
+      <p id="auth-notice" class="notice status" role="status" hidden></p>
+      <p id="auth-error" class="notice error" role="alert" hidden></p>
+
+      <form id="signin-form" class="auth-form">
+        <button id="signin-btn" type="submit">Sign in with a passkey</button>
+      </form>
+
+      <section id="register-section" class="auth-register" hidden>
+        <h2>Create your account</h2>
+        <form id="register-form" class="auth-form">
+          <label for="display-name">Display name</label>
+          <input id="display-name" type="text" maxlength="100" autocomplete="username" placeholder="e.g. Alice">
+          <button id="register-btn" type="submit">Register a passkey</button>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <main id="chat-main" class="chat">
     <header class="chat-header">
       <h1>Assistant</h1>
       <button id="new-chat" type="button" class="secondary">New chat</button>

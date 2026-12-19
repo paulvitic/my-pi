@@ -1,0 +1,239 @@
+---
+type: Runbook
+title: "Quick Start: Running my-pi Services"
+description: How to start all my-pi services and database containers for local development
+tags: [my-pi, development, docker, postgres]
+status: stable
+generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T12:00:00Z }
+sources:
+  - id: package-json
+    resource: ../package.json
+    title: Root package.json scripts
+  - id: docker-compose
+    resource: ../docker-compose.dev.yml
+    title: Development Docker Compose configuration
+  - id: identity-doc
+    resource: /identity-service.md
+    title: Identity Service documentation
+  - id: agent-doc
+    resource: /agent-session-service.md
+    title: Agent Session Service documentation
+---
+
+# Quick Start: Running my-pi Services
+
+This guide covers how to start the various my-pi services and supporting database containers for local development. Choose the scenario that matches what you're testing.
+
+## Prerequisites
+
+- Node.js 22+ (managed by [mise](https://mise.jdx.dev/))
+- pnpm 9+ (installed via mise)
+- Docker Desktop (for running Postgres container)
+- Chrome browser (for loading the extension when testing browser control)
+
+Install dependencies first:
+
+```bash
+pnpm install
+```
+
+## Scenario 1: Agent Session Only (No Identity)
+
+Use this for quick testing of the chat interface without authentication overhead.
+
+```bash
+# Start the agent session service
+pnpm start:agent
+
+# Chat page will be available at: http://127.0.0.1:8787
+```
+
+**What you get:**
+- Local chat interface on port 8787
+- Browser-control tools (if extension is paired)
+- No authentication required
+- Conversations in memory only
+
+See [Agent Session Service](/agent-session-service.md) for configuration options and browser-control pairing details.
+
+## Scenario 2: Full Stack with Identity Enabled
+
+Use this when testing user authentication, invite system, or identity-aware features.
+
+### Step 1: Start Postgres Container
+
+```bash
+# Start the development database
+docker compose -f docker-compose.dev.yml up -d
+```
+
+This starts a PostgreSQL 16 container with:
+- Database: `my_pi_identity`
+- User: `my_pi`
+- Password: `dev_only_not_secret`
+- Port: `5432`
+- Persistent volume: `pgdata`
+
+Verify it's running:
+
+```bash
+docker compose -f docker-compose.dev.yml ps
+```
+
+### Step 2: Apply Database Migrations
+
+```bash
+# Run identity service migrations
+pnpm migrate:identity
+```
+
+This applies all SQL files in `migrations/*.sql` in order.
+
+### Step 3: Mint an Invite Token
+
+```bash
+# Create a one-time invite for beta access
+pnpm mint-invite
+```
+
+The command outputs a single-use invite URL. Copy it for registration.
+
+### Step 4: Start Services with Identity Enabled
+
+```bash
+# Set environment variables and start agent session
+IDENTITY_ENABLED=true \
+DATABASE_URL=postgres://my_pi:dev_only_not_secret@localhost:5432/my_pi_identity \
+pnpm start:agent
+```
+
+Or create a `.env.local` file for convenience:
+
+```bash
+# .env.local (not committed to git)
+IDENTITY_ENABLED=true
+DATABASE_URL=postgres://my_pi:dev_only_not_secret@localhost:5432/my_pi_identity
+```
+
+Then run:
+
+```bash
+pnpm start:agent
+```
+
+**What you get:**
+- Chat interface requiring bearer token authentication
+- User accounts stored in Postgres
+- Passkey-based login via WebAuthn
+- Session tokens with 30-day sliding expiration
+- Rate-limited auth endpoints
+
+See [Identity Service](/identity-service.md) for architecture details and the full adapter contract.
+
+## Scenario 3: Connection Manager + Extension Testing
+
+Use this when testing browser control functionality independently.
+
+### Terminal 1: Start Connection Manager
+
+```bash
+# Development mode with hot reload
+pnpm dev:server
+
+# Or production mode
+pnpm start:server
+```
+
+Server listens on port 8765 for WebSocket connections from the extension.
+
+### Terminal 2: Load Chrome Extension
+
+1. Open Chrome and navigate to `chrome://extensions/`
+2. Enable "Developer mode" (top right toggle)
+3. Click "Load unpacked"
+4. Select the `packages/browser-extension/` directory
+5. Extension connects automatically to `ws://127.0.0.1:8765`
+6. Enter pairing code shown in server console (default: `dev-token-12345`)
+
+See [Browser Control](/browser-control.md) for detailed setup and safety model.
+
+## Useful Commands Reference
+
+| Command | Purpose |
+|---------|---------|
+| `pnpm build` | Build all packages (compiles TypeScript chat page) |
+| `pnpm test` | Run all tests (no model required) |
+| `pnpm typecheck` | TypeScript type checking across project |
+| `pnpm start:agent` | Start agent session service |
+| `pnpm dev:server` | Start connection manager in dev mode |
+| `pnpm start:server` | Start connection manager in production mode |
+| `pnpm migrate:identity` | Apply identity database migrations |
+| `pnpm mint-invite` | Create a one-time beta access invite |
+| `pnpm kill:port` | Kill process holding port 8765 |
+| `docker compose -f docker-compose.dev.yml up -d` | Start Postgres container |
+| `docker compose -f docker-compose.dev.yml down` | Stop Postgres container |
+| `docker compose -f docker-compose.dev.yml logs -f` | View Postgres logs |
+
+## Environment Variables
+
+### Agent Session Service
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `PORT` | 8787 | Chat page port on loopback (`0` = auto-assign) |
+| `BROWSER_CONTROL_PORT` | 8765 | Browser-control server port |
+| `AGENT_SESSION_MODEL` | Pi's default | Override model as `provider/model-id` |
+| `IDENTITY_ENABLED` | false | Enable authentication middleware |
+| `DATABASE_URL` | — | Postgres connection string (required when identity enabled) |
+
+### Connection Manager
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `PAIRING_TOKEN` | dev-token-12345 | Token for extension pairing |
+| `PORT` | 8765 | WebSocket server port |
+
+## Troubleshooting
+
+### Port Already in Use
+
+If you see "EADDRINUSE" errors:
+
+```bash
+# Find and kill process on port 8765
+pnpm kill:port
+
+# Or manually find it
+lsof -ti:8765 | xargs kill -9
+```
+
+### Database Connection Failed
+
+Ensure Postgres container is running:
+
+```bash
+docker compose -f docker-compose.dev.yml ps
+
+# If stopped, restart it
+docker compose -f docker-compose.dev.yml up -d
+
+# Check logs if needed
+docker compose -f docker-compose.dev.yml logs postgres
+```
+
+### Extension Won't Connect
+
+1. Verify connection manager is running (`pnpm dev:server`)
+2. Check pairing code matches in both console and extension popup
+3. Ensure no firewall blocking port 8765
+4. Try refreshing the extension at `chrome://extensions/`
+
+See [Troubleshooting Guide](/troubleshooting.md) for more solutions.
+
+## Related Documentation
+
+- [Agent Session Service](/agent-session-service.md) — Full service documentation
+- [Identity Service](/identity-service.md) — Authentication architecture
+- [Browser Control](/browser-control.md) — Extension and WebSocket setup
+- [Architecture Overview](/architecture.md) — System design
+- [Database Strategy](/database-strategy.md) — Persistence decisions

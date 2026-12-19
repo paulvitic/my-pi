@@ -26,6 +26,10 @@ const MUTATION_ACTIONS = ['write-field', 'select-option', 'set-checkbox', 'click
 // adds a site.
 
 const MAX_SITE_REQUESTS = 5;
+// How long a navigate command is held open while the user decides about a new
+// site (like a proposal). It must stay below the caller's own time limit: the
+// MCP navigate tool allows 75 s.
+const SITE_DECISION_WAIT_MS = 60000;
 let allowedOrigins = new Set(); // origins the user allowed for this session
 let siteRequests = []; // origins the agent asked to open and was refused, oldest first
 
@@ -68,13 +72,44 @@ function checkNavigation(rawUrl, tab) {
   return { allowed: false, error: 'origin-not-allowed', origin: parsed.origin };
 }
 
+// Navigate commands waiting for the user's decision, by origin.
+const siteWaiters = new Map(); // origin -> Set of { settle(decision) }
+
+/** Resolves with 'allowed' | 'dismissed' | 'ended' | 'timeout'. */
+function waitForSiteDecision(origin) {
+  return new Promise((resolve) => {
+    const waiter = { settle: null };
+    const timer = setTimeout(() => waiter.settle('timeout'), SITE_DECISION_WAIT_MS);
+    waiter.settle = (decision) => {
+      clearTimeout(timer);
+      const set = siteWaiters.get(origin);
+      if (set) {
+        set.delete(waiter);
+        if (set.size === 0) siteWaiters.delete(origin);
+      }
+      resolve(decision);
+    };
+    if (!siteWaiters.has(origin)) siteWaiters.set(origin, new Set());
+    siteWaiters.get(origin).add(waiter);
+  });
+}
+
+function settleSiteWaiters(origin, decision) {
+  const set = siteWaiters.get(origin);
+  if (!set) return;
+  for (const waiter of [...set]) waiter.settle(decision);
+}
+
 /** Remember that the agent asked for a site. Returns true when it is a new request. */
 function recordSiteRequest(origin) {
   const i = siteRequests.indexOf(origin);
   const isNew = i === -1;
   if (!isNew) siteRequests.splice(i, 1); // move to the end
   siteRequests.push(origin);
-  while (siteRequests.length > MAX_SITE_REQUESTS) siteRequests.shift();
+  while (siteRequests.length > MAX_SITE_REQUESTS) {
+    // A request that falls off the list can no longer be decided: end its waiters.
+    settleSiteWaiters(siteRequests.shift(), 'ended');
+  }
   return isNew;
 }
 
@@ -84,6 +119,7 @@ function allowSiteRequest(origin) {
   if (i === -1) return false;
   siteRequests.splice(i, 1);
   allowedOrigins.add(origin);
+  settleSiteWaiters(origin, 'allowed');
   return true;
 }
 
@@ -92,6 +128,7 @@ function dismissSiteRequest(origin) {
   const i = siteRequests.indexOf(origin);
   if (i === -1) return false;
   siteRequests.splice(i, 1);
+  settleSiteWaiters(origin, 'dismissed');
   return true;
 }
 
@@ -99,6 +136,7 @@ function dismissSiteRequest(origin) {
 function resetSiteAccess() {
   allowedOrigins = new Set();
   siteRequests = [];
+  for (const origin of [...siteWaiters.keys()]) settleSiteWaiters(origin, 'ended');
 }
 
 /** True for messages from this extension's own pages (the popup), never from a tab. */
@@ -597,6 +635,24 @@ async function checkForChallenge(tabId) {
   }
 }
 
+/** The failure for a navigation the user did not allow, with a message the agent can act on. */
+function siteRefusal(origin, decision) {
+  const askUser = 'Ask the user to click "Allow for this session" for it in the browser extension, wait until they say they have done so, then try again.';
+  let reason;
+  let message;
+  if (decision === 'dismissed') {
+    reason = 'declined';
+    message = `The user chose not to allow ${origin}. Do not try again unless the user asks you to.`;
+  } else if (decision === 'ended') {
+    reason = 'ended';
+    message = `The session ended before the site ${origin} was allowed. ${askUser}`;
+  } else {
+    reason = 'timeout';
+    message = `The site ${origin} is not allowed for this session and the user did not decide in time. ${askUser}`;
+  }
+  return { outcome: 'failure', data: { error: 'origin-not-allowed', origin, reason, message } };
+}
+
 /**
  * Execute navigate command.
  *
@@ -644,6 +700,8 @@ async function executeNavigate(tab, params, { userApproved = false } = {}) {
     }
     const verdict = checkNavigation(parsed.url, liveTab);
     if (!verdict.allowed) {
+      // Hold the command open while the user decides, as a proposal does. Nothing
+      // is sent to the new site unless the user allows it.
       const isNew = recordSiteRequest(verdict.origin);
       if (isNew) {
         chrome.notifications.create({
@@ -653,14 +711,10 @@ async function executeNavigate(tab, params, { userApproved = false } = {}) {
           message: `${verdict.origin} — open the extension to allow or dismiss.`
         });
       }
-      return {
-        outcome: 'failure',
-        data: {
-          error: 'origin-not-allowed',
-          origin: verdict.origin,
-          message: `The site ${verdict.origin} is not allowed for this session. Ask the user to click "Allow for this session" for it in the browser extension, wait until they say they have done so, then try again.`
-        }
-      };
+      const decision = await waitForSiteDecision(verdict.origin);
+      if (decision !== 'allowed') {
+        return siteRefusal(verdict.origin, decision);
+      }
     }
   }
 
@@ -1015,6 +1069,12 @@ function sendResult(id, outcome, data = null) {
   const message = { type: 'result', id, outcome };
   if (data !== null) {
     message.data = data;
+  }
+  // A command held open (waiting for the user's decision about a site) can outlive the
+  // connection, for example when the user disconnects: there is nobody left to answer.
+  if (!ws || ws.readyState !== 1) {
+    console.warn('[Extension] Dropping result for', id, '- not connected');
+    return;
   }
   ws.send(JSON.stringify(message));
 }

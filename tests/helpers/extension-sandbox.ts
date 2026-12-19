@@ -50,6 +50,8 @@ export interface SandboxOptions {
   fastNavigation?: boolean;
   /** Rewrites the extension source before it is loaded (used to prove tests catch a missing check). */
   transformSource?: (source: string) => string;
+  /** How long a navigation waits for the user's decision about a new site (default here: 30 ms; the real value is 60 s). */
+  siteWaitMs?: number;
   /** A real WebSocket class for whole-chain tests. When given, the extension connects itself (use `api.connect(code)`). */
   webSocket?: unknown;
   /** Called when the extension navigates a tab, so a test can move the fake tab. */
@@ -103,7 +105,10 @@ export function createExtension(options: SandboxOptions = {}): Ext {
     clearTimeout,
     URL,
   });
-  vm.runInContext((options.transformSource ? options.transformSource(SOURCE) : SOURCE) + HOOK, context);
+  const waitNeedle = 'const SITE_DECISION_WAIT_MS = 60000;';
+  if (!SOURCE.includes(waitNeedle)) throw new Error('SITE_DECISION_WAIT_MS moved: update the sandbox helper');
+  const withWait = SOURCE.replace(waitNeedle, `const SITE_DECISION_WAIT_MS = ${options.siteWaitMs ?? 30};`);
+  vm.runInContext((options.transformSource ? options.transformSource(withWait) : withWait) + HOOK, context);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const api = (context as any).__ext as Ext['api'];
   if (!options.webSocket) api['sim'](sent);

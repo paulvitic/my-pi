@@ -27,6 +27,11 @@ export const TOOL_NAMES = Object.freeze([
 ]);
 
 const DIRECT_TIMEOUT_MS = 20_000;
+/**
+ * Opening a new site waits for the user's decision in the extension (up to 60 s there), so the
+ * call must outlast that plus the page wait and overhead.
+ */
+export const NAVIGATE_TIMEOUT_MS = 75_000;
 
 const text = (t, isError = false) => ({ content: [{ type: 'text', text: t }], ...(isError ? { isError: true } : {}) });
 
@@ -128,10 +133,10 @@ export function createMcpServer(controlServer, { proposalTimeoutMs } = {}) {
   }, async () => text(JSON.stringify(controlServer.getStatus())));
 
   server.registerTool('navigate', {
-    description: "Load a URL in the user's bridged browser tab (their logged-in session). Read-only: does not need approval. Reports a challenge (CAPTCHA/OTP) if the page shows one.",
+    description: "Load a URL in the user's bridged browser tab (their logged-in session). Opening a site other than the current one needs the user's permission in the extension: the call then waits up to a minute for their decision and fails if they decline or do not decide. Reports a challenge (CAPTCHA/OTP) if the page shows one.",
     inputSchema: { url: z.string().url().describe('Absolute URL to open') }
   }, ({ url }) => guarded(async () => {
-    const r = await controlServer.dispatchCommand('navigate', { url }, DIRECT_TIMEOUT_MS);
+    const r = await controlServer.dispatchCommand('navigate', { url }, NAVIGATE_TIMEOUT_MS);
     return r.outcome === 'success' ? text(`Navigated to ${r.data && r.data.url ? r.data.url : url}. Call read-page to see it.`) : text(failureText(r.data), true);
   }));
 

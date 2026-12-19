@@ -147,15 +147,19 @@ limits `navigate`:
   `example.com:8443` and `http://example.com` are four different sites.
 - An address is opened only if its site is **the site the bridged tab is on right now**, or a site
   **you allowed during this session**. Only `http` and `https` addresses are ever opened.
-- Anything else is refused before the browser is touched. The agent is told the site is not allowed
-  and that you must allow it in the extension. The popup lists the request ("The assistant wants to
-  open …") with *Allow for this session* and *Not now*, and a notification appears if the popup is
-  closed. After you allow it, the agent tries again.
+- Anything else is held until you decide, and nothing is sent to the new site before you do. The
+  popup lists the request ("The assistant wants to open …") with *Allow for this session* and
+  *Not now*, and a notification appears if the popup is closed. The agent's call waits up to a
+  minute, like a proposal: if you allow the site it opens and the agent carries on in the same turn.
+  If you decline, or do not decide in time, the agent is told which, and, after a timeout, that you
+  must allow the site in the extension and say so before it tries again (the request stays listed).
 - Allowed sites live in the extension's memory only. They are cleared when you disconnect, bridge
   another tab, the bridged tab closes, or the extension restarts. Only you can add one, through the
   popup or by accepting a navigate proposal; nothing sent by the server can.
 
-Limits: a redirect from an allowed site to somewhere else is not re-checked; there is no saved
+Limits: the wait suits the MCP `navigate` tool (limit raised to 75 s); callers with shorter limits, such
+as the CLI's 15 s, can time out first, and if you then allow the site the extension still opens that one
+address. A redirect from an allowed site to somewhere else is not re-checked; there is no saved
 "always allow" list; a tab showing a blank page has no current site, so the first site opened from
 it must be allowed. Clicks and form submissions that lead off-site already need your approval and
 show their destination.

@@ -3,17 +3,32 @@ type: Reference
 title: "Authentication & Authorization Model"
 tags: [my-pi]
 status: stable
+generated: { by: pi/claude-opus-4-6, at: 2026-12-19T12:03:59Z }
+sources:
+  - id: change-design
+    resource: ../openspec/changes/platform-foundations-decisions/design.md
+    title: platform-foundations-decisions design (D5-D7, D11)
+    author: human:paul
+    last_modified: 2026-12-19T00:00:00Z
+  - id: adr-006
+    resource: /decisions/006-identity-tenancy-and-browser-control-sessions.md
+    title: ADR 006 Identity, Tenancy, Sessions and Extension Pairing
+  - id: cm-code
+    resource: ../../services/connection-manager/index.js
+    title: Connection Manager pairing implementation (shipped code)
 ---
 
 # Authentication & Authorization Model
 
 > **Status:** Partially implemented. Only the browser-extension pairing handshake exists
-> today, described below from shipped code. User identity, agent identity, IdP
-> integration, and RBAC are **not designed and not decided** — see "Not Yet Decided".
+> today, described below from shipped code. The multi-user identity direction is now
+> **decided** ([ADR 006](/decisions/006-identity-tenancy-and-browser-control-sessions.md)) but **not built**:
+> passkeys, invites, per-user sessions and session-scoped pairing are design, not code.
 >
-> **Sources:** `services/connection-manager/index.js`, `services/connection-manager/cli.js`,
-> `openspec/specs/safety-controls/spec.md`. An earlier draft of this document described a
-> full identity architecture that was never agreed; it has been removed.
+> **Sources:** `services/connection-manager/index.js`,
+> `openspec/specs/safety-controls/spec.md`, and the `platform-foundations-decisions`
+> change record. An earlier draft of this document described a full identity architecture
+> that was never agreed; it has been removed.
 
 ## What Exists Now
 
@@ -46,7 +61,10 @@ The Connection Manager authenticates extension connections with a shared pairing
   untrusted pages.
 
 This is appropriate for a local POC where the trust boundary is the user's own machine.
-It is not an authentication model for a multi-user service.
+It is not an authentication model for a multi-user service. Under the agent session
+service each conversation spawns its own Connection Manager child, so the code changes with
+every conversation — the single-session special case that [ADR 006](/decisions/006-identity-tenancy-and-browser-control-sessions.md)
+(D11) redesigns away.
 
 ### Safety Controls (Enforced, Not Authentication)
 
@@ -58,26 +76,36 @@ Distinct from identity, but enforced at the same layer per
 - Execution pauses on CAPTCHA/OTP challenges and resumes only after the user resolves them
 - Sensitive field values stay in memory for the session; never persisted to disk
 
-## Not Yet Decided
+## Decided, Not Yet Built (ADR 006)
 
-The following appear in no artifact, spec, or code. They are recorded as **open questions**
-so that a future change must answer them explicitly rather than inheriting guesses.
+The following were open questions until the `platform-foundations-decisions` change
+(2026-12-19). They are now decided on paper; none has an implementation. Status per item:
+
+| Area | Decision | Status |
+|---|---|---|
+| User identity | Passkeys with one-time invite links; no passwords, no email service; lost device = fresh invite ([ADR 006](/decisions/006-identity-tenancy-and-browser-control-sessions.md) D5) | Proposed, pending spike S2 (passkey registration on a LAN HTTPS origin) |
+| Tenancy rule | Nothing may assume a single user: per-user routing, per-user audit logs, knowledge scope enforced inside the service (D6) | Accepted as a principle |
+| Extension pairing | Web app hands the extension a session pairing token via `externally_connectable`, restricted to the app's origin; configurable server URL (D7) | Proposed, pending spike S2 |
+| Browser-control sessions | Always-on connection manager; per-user, per-session one-time short-lived pairing codes; code shown by the app, never returned to the model (D11) | Proposed; current single-session service kept until the client side settles |
+| Token lifetimes | Session pairing codes are one-time and short-lived (D11); exact lifetimes settled in the redesign change | Open detail |
+| Session persistence | Sessions outgrow memory with the always-on connection manager; where they persist is part of the session-service design | Open detail |
+
+### Still Not Decided
 
 | Area | Open question |
 |---|---|
-| User identity | Is there a human-user identity at all? Federated IdP, or local trust? |
-| Agent identity | Do AI agents need distinct credentials, and how are they scoped? |
-| Token lifetimes | Access/refresh expiry, idle timeout — all unspecified |
-| Authorization model | RBAC? Scopes? Which resources exist to protect? |
-| IdP selection | No provider chosen; none evaluated against requirements |
-| Session persistence | Where sessions live once state outgrows memory |
-| Compliance posture | No regulatory target has been set for this project |
+| Agent identity | Do AI agents need distinct credentials beyond the session bearer token, and how are they scoped? (Spike S3 touches this for MCP credential scoping.) |
+| Authorization model | RBAC? Scopes? Which resources exist to protect? D6 sets the tenancy principle; role/scope design is future work. |
+| IdP selection | None chosen; passkeys-first (D5) means Google sign-in is an optional later addition, not a requirement. |
+| Compliance posture | No regulatory target has been set for this project. |
+| Extension distribution | Unlisted Chrome Web Store listing vs alternatives — must be decided before any family member is onboarded. |
 
-If any of these become real requirements, propose them in an OpenSpec change and record
-the outcome here or as an ADR. Do not backfill them from this file.
+If any of these become real requirements, propose them in an OpenSpec change and record the
+outcome here or as an ADR. Do not backfill them from this file.
 
 ## Related Documentation
 
 - [Architecture Overview](/architecture.md) - System design context
 - [Browser Control](/browser-control.md) - Current implementation details
-- [ADR: Database Choice](/decisions/002-database-choice.md) - Where session data would live
+- [ADR 006: Identity, Tenancy, Sessions and Extension Pairing](/decisions/006-identity-tenancy-and-browser-control-sessions.md) - The decided direction
+- [ADR 002: Database Choice](/decisions/002-database-choice.md) - Where session data would live

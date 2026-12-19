@@ -153,6 +153,27 @@ Until then, the convert approach stands and no wrapper is built.
 - OpenSpec specs: `action-approval`, `action-audit-log`, `browser-action-execution`,
   `extension-command-channel`, `safety-controls`
 
+## Addendum: Re-examined under multi-user foundations (2026-12-19)
+
+The `platform-foundations-decisions` change re-examined this ADR because two of its reopen
+triggers are now arguably met in spirit: concurrent clients (several family members will use
+the platform) and per-agent isolation (each user's agent conversation needs its own browser
+scope). See [ADR 006](/decisions/006-identity-tenancy-and-browser-control-sessions.md) (D6, D11).
+
+**Outcome: this ADR stands.** The reasoning:
+
+- Each user has their own browser, not a shared pool, so the "shared browser pool" scenario
+  that would justify a proxy never materialises.
+- Per-user routing inside the one connection-manager process is simpler than a proxy: no
+  extra hop, no duplicated error semantics.
+- The proposed always-on redesign ([ADR 006](/decisions/006-identity-tenancy-and-browser-control-sessions.md),
+  D11) keeps the MCP surface **inside** the connection manager, now over streamable HTTP with
+  session scope — exactly what this ADR decided, extended rather than reversed.
+
+What changes when D11 lands: transport moves from stdio to HTTP, a session registry maps
+users/sessions to extension connections, and the audit log becomes per-user. None of that
+moves the MCP surface out of the connection manager.
+
 ## Review History
 
 - **2025-12-13:** Initial direction recorded during project restructure (`design.md:62`)
@@ -162,3 +183,5 @@ Until then, the convert approach stands and no wrapper is built.
 - **2025-12-13:** Reviewed on the question *"why not convert the current service to an MCP
   service rather than wrapping it?"* Decision changed to **convert**, for the reasons
   above. Recorded by human:paul.
+- **2026-12-19:** Re-examined under `platform-foundations-decisions` (D6/D11): stands, with
+  the addendum above.

@@ -15,7 +15,7 @@ Only the Connection Manager and Browser Extension exist today. Concepts marked
 
 - [Architecture Overview](/architecture.md) — current system design and the multi-service direction
 - [Database Strategy](/database-strategy.md) — polyglot persistence decision; recorded, not implemented
-- [Auth Model](/auth-model.md) — what pairing actually does today, and what remains undecided
+- [Auth Model](/auth-model.md) — what pairing actually does today, what ADR 006 decides, and what remains open
 
 ## Implementation
 
@@ -27,8 +27,11 @@ Only the Connection Manager and Browser Extension exist today. Concepts marked
 
 - [ADR 001: Monorepo Structure](/decisions/001-monorepo-structure.md) — pnpm workspaces with services/packages/apps
 - [ADR 002: Database Choice](/decisions/002-database-choice.md) — Neo4j for knowledge, PostgreSQL for operational data
-- [ADR 003: Browser Control Evolution](/decisions/003-browser-control-evolution.md) — convert the service to MCP rather than wrapping it
+- [ADR 003: Browser Control Evolution](/decisions/003-browser-control-evolution.md) — convert the service to MCP rather than wrapping it (re-examined 2026-12-19, stands)
 - [ADR 004: TypeScript as the Project Language](/decisions/004-typescript-as-project-language.md) — all code eventually TypeScript; native type stripping, separate type check
+- [ADR 005: Deployment, Domain and Network](/decisions/005-deployment-domain-and-network.md) — LAN first but designed for remote; `myhelpers.app` with DNS-challenge TLS; remote path deferred
+- [ADR 006: Identity, Tenancy, Sessions and Extension Pairing](/decisions/006-identity-tenancy-and-browser-control-sessions.md) — passkeys + one-time invites; per-user tenancy rule; always-on connection manager with browser-control sessions
+- [ADR 007: Inference Routing, Provider Keys and Privacy Tiers](/decisions/007-inference-routing-provider-keys-and-privacy.md) — per-user provider setting, shared local queue, key-handling rules and privacy disclosure
 
 ## Vault conventions
 

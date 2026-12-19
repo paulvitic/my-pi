@@ -161,31 +161,21 @@ the `okf-knowledge` skill:
 - **[Architecture Decision Records](docs/decisions/)** - decisions with context and rationale
 - **[Vault index](docs/index.md)** / [update log](docs/log.md) - full listing and change history
 
-## Roadmap
+## Project Status & Roadmap
 
-### Phase 1: Foundation ✅ (Current)
-- ✅ Monorepo restructure with pnpm workspaces
-- ✅ Browser control POC migrated to new structure
-- ✅ Documentation consolidated and architecture documented
-- ✅ Browser control MCP surface with approval-gated page changes
-- ✅ Agent session service: single-user chat on the Pi SDK with the browser tools (`pnpm start:agent`)
+For the current state of the project and future direction, see:
 
-### Phase 2: Session Management (Next)
-- [ ] User authentication via external IdP
-- [ ] Persistent session storage (PostgreSQL)
-- [ ] Multi-device support
+- **[Architecture Overview](docs/architecture.md)** - What exists today vs. planned services
+- **[Active Changes](openspec/changes/)** - OpenSpec proposals currently in progress or awaiting implementation
+- **[Capability Specs](openspec/specs/)** - Formalized capability definitions
+- **[Archived Changes](openspec/changes/archive/)** - Completed work history
+- **[ADR Index](docs/index.md#decisions)** - Architectural decisions recorded
 
-### Phase 3: Knowledge MCP
-- [ ] Knowledge graph service (Neo4j)
-- [ ] Semantic search capabilities
-- [ ] Integration with OKF skill
-
-### Phase 4: Browser Control MCP
-- [ ] MCP tool interface over Connection Manager
-- [ ] Approval workflow through agent harness
-- [ ] Enhanced safety controls
-
-See [OpenSpec changes](openspec/changes/) for active work.
+The project uses OpenSpec for specification-driven development:
+1. **Propose** - Create change in `openspec/changes/`
+2. **Design** - Document technical approach  
+3. **Implement** - Execute tasks from proposal
+4. **Archive** - Move completed changes to `archive/` with synced specs
 
 ## Contributing
 

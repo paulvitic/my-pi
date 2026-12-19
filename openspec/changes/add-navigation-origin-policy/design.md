@@ -40,9 +40,15 @@ Two in-memory structures in `background.js`: `allowedOrigins` (a set) and `siteR
 
 `executeNavigate` takes an option saying whether the user has already approved this exact navigation. A direct `navigate` command passes `false`: the rule applies. A navigate *proposal* the user accepted passes `true`: the user saw the address, so it proceeds and its origin is added to the allowed set. Two things hold in both cases: only `http(s)` addresses are opened (an accepted `javascript:` proposal is still refused), and the check uses the tab's current address read from the browser at that moment, not a remembered one.
 
-### D4: The refusal
+### D4: Waiting for the decision, and the refusal
 
-The result is `{ outcome: 'failure', data: { error: 'origin-not-allowed', origin, message } }`, where `message` reads like: "The site <origin> is not allowed for this session. Ask the user to click \"Allow for this session\" for it in the browser extension, wait until they say they have done so, then try again." (Nothing tells the chat that the user has decided, so the agent must wait to be told; the wording says so after acceptance testing showed users expecting it to continue by itself.) Non-web schemes return `{ error: 'unsupported-scheme', message }` and malformed addresses `{ error: 'invalid-url' }`; neither creates a request. The refusal happens before any call to `chrome.tabs.update`, so the target is never contacted. A test through the whole chain checks that the agent-facing text contains the message.
+A navigate command for a new `http(s)` site is not answered at once. The extension records the request, notifies the user, and **holds the command open** until one of: the user allows the site (the navigation then proceeds and the command succeeds), the user dismisses the request, 60 seconds pass, or the session ends (disconnect, another tab, tab closed). The wait lives in a small table of waiters keyed by origin; `allowSiteRequest`, `dismissSiteRequest`, request eviction and `resetSiteAccess` settle them. Nothing is sent to the browser's navigation API, and the target is never contacted, until the user has allowed the site.
+
+Every non-success ending returns `{ outcome: 'failure', data: { error: 'origin-not-allowed', origin, message } }` with a message that says what happened (declined, not decided in time, session ended) and, except after a decline, tells the agent: "Ask the user to click \"Allow for this session\" for it in the browser extension, wait until they say they have done so, then try again." After a decline the message says the user chose not to allow the site and not to retry unless asked. Non-web schemes return `{ error: 'unsupported-scheme', message }` and malformed addresses `{ error: 'invalid-url' }` at once; neither creates a request.
+
+**Why wait.** Acceptance testing showed that refusing at once makes the agent reply before the user can act, and the user then has to go back to the chat and say "done". Proposals already hold the call open while the user decides; navigation to a new site now behaves the same.
+
+**Time limits.** The wait (60 s) must be shorter than the caller's limit, which the extension cannot see. The MCP `navigate` tool's limit is raised from 20 s to 75 s (the wait, the one-second page wait, and overhead); that is the only server-side change. Callers with shorter limits (the interactive CLI's 15 s, the default 5 s) would time out first; if the user then allows the site, the extension still carries out that one navigation, which the user has approved. A test through the whole chain checks that the agent-facing text contains the message.
 
 ### D5: Site access requests and the popup
 
@@ -61,7 +67,7 @@ A table-driven suite of hostile addresses (a different host, the scheme downgrad
 - **[More clicks for legitimate use]** → the current-site rule keeps in-site navigation free, and allowing is one click per site per session. Opening a first site from a blank tab always needs a click; accepted for this version.
 - **[An allowed or current site that redirects elsewhere can still leak]** (for example a page with an open redirect) → not handled; recorded as a limit. A later version can check the final address and refuse to continue, or track the redirect chain.
 - **[The user clicks Allow without reading]** → the popup shows only the origin, large and unambiguous; approval fatigue is a known limit of any prompt.
-- **[A request goes unnoticed]** → notification plus the agent telling the user; the request stays listed until handled or the session ends.
+- **[A request goes unnoticed]** → notification plus the agent telling the user; the request stays listed until handled or the session ends. While it waits, the agent's tool call is blocked for up to a minute, like any proposal.
 - **[Restart of the extension's background process clears the list mid-task]** → the user re-allows; documented. Persistence is a deliberate later step.
 - **[False sense of complete protection]** → this closes one outbound channel (agent-built addresses). Clicks, form submissions and typing into fields stay governed by their own approvals; the limits are written down in the runbook.
 

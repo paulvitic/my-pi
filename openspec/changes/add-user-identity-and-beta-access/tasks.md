@@ -51,9 +51,22 @@
 
 ## 8. Integration verification
 
-- [ ] 8.1 End-to-end test: provision fresh DB → migrate → mint invite → consume + register passkey → authenticate → send message → verify audit attribution. Script or manual checklist. Verify: full flow completes without error.
-- [ ] 8.2 Regression check: run existing agent-session smoke tests with IDENTITY_ENABLED=false. Confirm zero behavioral change. Verify: all pre-existing tests pass unchanged.
-- [ ] 8.3 Security spot-check: confirm no secret/token in logs, error messages don't leak internals, CSP still enforced, Origin checks still active alongside auth. Verify: manual review + grep for accidental token logging.
+- [ ] 8.1 End-to-end test: provision fresh DB → migrate → mint invite → consume + register passkey → authenticate → send message → verify audit attribution. Script or manual checklist. Verify: full flow completes without error. NOTE: Requires live Postgres; manual checklist documented below.
+- [x] 8.2 Regression check: run existing agent-session smoke tests with IDENTITY_ENABLED=false. Confirm zero behavioral change. Verify: all pre-existing tests pass unchanged. Result: 70/70 pass with IDENTITY_ENABLED=false.
+- [x] 8.3 Security spot-check: confirm no secret/token in logs, error messages don't leak internals, CSP still enforced, Origin checks still active alongside auth. Verify: manual review + grep for accidental token logging. Result: No token/secret in log statements; CSP enforced on index.html; Host+Origin checks active before auth middleware.
+
+### Task 8.1 Manual E2E Checklist (requires live Postgres)
+
+1. `docker compose -f docker-compose.dev.yml up -d`
+2. `pnpm migrate:identity` — applies 001_identity.sql; second run prints "no pending migrations"
+3. `DATABASE_URL=postgres://my_pi:my_pi@localhost:5432/my_pi pnpm mint-invite` — prints invite token + URL
+4. Start agent-session with `IDENTITY_ENABLED=true DATABASE_URL=...`
+5. Browser: open chat UI → login overlay appears → enter invite token + display name → register passkey
+6. Verify: user created in DB (`SELECT * FROM users;`), session token returned, chat UI loads
+7. Send a message → verify response streams back
+8. Check audit log output (if `onAudit` wired): entry shows userId UUID
+9. Bulk revoke: `DELETE /api/sessions?userId=<uuid>` with valid bearer → returns `{ revoked: N }`
+10. Verify: user's existing token now fails validation (401 on next request)
 
 ## Workflow follow-up
 

@@ -52,6 +52,13 @@ export interface AgentOptions {
   readonly mcpServers?: readonly McpServerDefinition[];
   /** How long to wait for the MCP tools to appear before reporting them unavailable. Default 10 s. */
   readonly toolsTimeoutMs?: number;
+  /**
+   * Extra inline extensions loaded into every conversation (the tools gateway). Pi runs each one
+   * when a conversation's session is built, so they see a fresh conversation each time.
+   */
+  readonly extensionFactories?: readonly ((pi: never) => void)[];
+  /** Extra tool-name patterns for the allowlist, for the tools those extensions register. */
+  readonly extraToolPatterns?: readonly string[];
   /** Called when the configured MCP tools did not become available (console reporting). */
   readonly onToolsUnavailable?: (message: string) => void;
 }
@@ -219,7 +226,7 @@ export async function createSessionFactory(options: AgentOptions, sdk?: AgentSdk
       noThemes: true,
       systemPrompt: options.systemPrompt,
       // The user's mcp.json is never read: the configuration is supplied inline.
-      extensionFactories: [api.createMcpExtension({ loadConfig: () => ({ servers, errors: [] }) })],
+      extensionFactories: [api.createMcpExtension({ loadConfig: () => ({ servers, errors: [] }) }), ...(options.extensionFactories ?? [])],
     });
     await resourceLoader.reload();
 
@@ -232,7 +239,7 @@ export async function createSessionFactory(options: AgentOptions, sdk?: AgentSdk
       settingsManager,
       sessionManager: api.SessionManager.inMemory(options.cwd),
       // Explicit allowlist: only the browser-control tools. Built-in shell/file tools are not on it.
-      tools: [BROWSER_TOOLS_PATTERN],
+      tools: [BROWSER_TOOLS_PATTERN, ...(options.extraToolPatterns ?? [])],
     });
     // SDK sessions do not start extensions on their own; this connects the MCP servers.
     await session.bindExtensions({});

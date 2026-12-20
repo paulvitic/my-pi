@@ -61,6 +61,8 @@ export interface HostOptions {
    * after each reset, instead of at the first message.
    */
   readonly eager?: boolean;
+  /** Called when a conversation ends (reset or shutdown), so things tied to it can be cancelled. */
+  readonly onConversationEnd?: () => void;
   /** Called when a background (eager) session start fails; the next message retries. */
   readonly onStartError?: (err: unknown) => void;
 }
@@ -69,6 +71,7 @@ export class SessionHost {
   private readonly factory: SessionFactory;
   private readonly eager: boolean;
   private readonly onStartError: (err: unknown) => void;
+  private readonly onConversationEnd: () => void;
   private creating: Promise<AgentSessionLike> | undefined;
   /** Bumped by every reset, so a session created for an abandoned conversation is not kept. */
   private generation = 0;
@@ -91,6 +94,7 @@ export class SessionHost {
     this.factory = factory;
     this.eager = options.eager === true;
     this.onStartError = options.onStartError ?? (() => {});
+    this.onConversationEnd = options.onConversationEnd ?? (() => {});
   }
 
   /** Starts the session in the background so its helpers (browser tools) are ready before the first message. */
@@ -263,6 +267,7 @@ export class SessionHost {
   }
 
   private dropSession(): void {
+    try { this.onConversationEnd(); } catch { /* cleanup must not block a reset */ }
     this.unsubscribe?.();
     this.unsubscribe = undefined;
     const session = this.session;

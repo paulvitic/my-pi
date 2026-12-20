@@ -45,9 +45,9 @@
 
 ## 7. Agent Session Integration and Feature Flag
 
-- [ ] 7.1 Implement `createGatewayExtension` (design D1): an inline extension factory that loads the registry when the conversation starts and registers each tool as `gateway__<tool>` with `pi.registerTool()`, calling the core router and passing the session-owner getter. Report an invalid config without registering any gateway tool.
-- [ ] 7.2 Wire it in: `agent.ts` accepts extra extension factories and adds `gateway__*` to the tool allowlist; `index.ts` enables it only when `ENABLE_TOOLS_GATEWAY=true`, passing a getter backed by `host.ownerUserId`. Log whether the gateway is active and which tools are loaded, matching the browser-tools reporting.
-- [ ] 7.3 Verify that with the flag off behaviour is unchanged (browser-control only, no `gateway__*` tool). Run the full test suite to confirm no regressions.
+- [x] 7.1 Implement `createGatewayExtension` (design D1): an inline extension factory that loads the registry when the conversation starts and registers each tool as `gateway__<tool>` with `pi.registerTool()`, calling the core router and passing the session-owner getter. Report an invalid config without registering any gateway tool.
+- [x] 7.2 Wire it in: `agent.ts` accepts extra extension factories and adds `gateway__*` to the tool allowlist; `index.ts` enables it only when `ENABLE_TOOLS_GATEWAY=true`, passing a getter backed by `host.ownerUserId`. Log whether the gateway is active and which tools are loaded, matching the browser-tools reporting.
+- [x] 7.3 Verify that with the flag off behaviour is unchanged (browser-control only, no `gateway__*` tool). Run the full test suite to confirm no regressions.
 
 ## 8. Documentation and ADR
 

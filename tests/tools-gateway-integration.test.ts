@@ -146,7 +146,7 @@ test('flag on: session extras are passed and report what loaded through the log'
   const svc = await startService({ ...baseConfig(), toolsGatewayEnabled: true, toolsGatewayConfig: echoConfig() }, { ...deps, log: (l) => lines.push(l) });
   try {
     assert.equal(typeof opts[0]!.sessionExtras, 'function');
-    const extras = await opts[0]!.sessionExtras!();
+    const extras = await opts[0]!.sessionExtras!({ userId: null, approvals: new ApprovalBroker() });
     assert.deepEqual(extras.toolPatterns, ['gateway__*']);
     assert.equal(extras.extensionFactories?.length, 1);
     assert.ok(lines.some((l) => /Tools gateway: 2 tool\(s\) available: gateway__echo, gateway__make_thing/.test(l)), lines.join('\n'));
@@ -164,12 +164,11 @@ test('flag on with a bad encryption key (identity on) refuses to start with a cl
 
 test('a conversation ending (reset or shutdown) cancels waiting approvals', async () => {
   const { SessionHost } = await import('../services/agent-session/src/session-host.ts');
-  const broker = new ApprovalBroker();
-  const host = new SessionHost(async () => ({ prompt: async () => {}, abort: async () => {}, subscribe: () => () => {}, messages: [], dispose: async () => {} }), { onConversationEnd: () => broker.cancelAll() });
-  const waiting = broker.request({ tool: 't', description: 'd', timeoutMs: 5000 });
+  const host = new SessionHost(async () => ({ prompt: async () => {}, abort: async () => {}, subscribe: () => () => {}, messages: [], dispose: async () => {} }), {});
+  const waiting = host.approvals.request({ tool: 't', description: 'd', timeoutMs: 5000 });
   assert.equal(host.reset(), 'ok');
   assert.equal(await waiting, 'cancelled');
-  const again = broker.request({ tool: 't', description: 'd', timeoutMs: 5000 });
+  const again = host.approvals.request({ tool: 't', description: 'd', timeoutMs: 5000 });
   await host.dispose();
   assert.equal(await again, 'cancelled');
 });

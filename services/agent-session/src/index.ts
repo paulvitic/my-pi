@@ -13,6 +13,7 @@
  *   BROWSER_CONTROL_PORT      WebSocket port the browser extension connects to (default 8765)
  *   IDENTITY_ENABLED          "true" enables passkey authentication (default: off); requires DATABASE_URL
  *   DATABASE_URL              Postgres connection string for identity persistence (required when enabled)
+ *   MAX_RUN_MS                a run longer than this is stopped (default 1200000 = 20 minutes)
  *   ENABLE_TOOLS_GATEWAY      "true" adds the tools gateway tools (`gateway__*`) to the agent (default: off)
  *   TOOLS_GATEWAY_CONFIG      gateway tool registry file (default: tools-gateway.config.yaml next to this service)
  *   CREDENTIAL_ENCRYPTION_KEY 32-byte key (base64 or hex) for stored per-user tool credentials; needs identity
@@ -28,14 +29,14 @@ import { PostgresDatabaseAdapter } from '@my-pi/identity';
 import { createServer as createNetServer } from 'node:net';
 import { AgentConfigError, MCP_SERVER_NAME, createSessionFactory, type AgentOptions, type McpServerDefinition, type StdioMcpServerDefinition } from './agent.ts';
 import { createAuthRoutes } from './auth-routes.ts';
-import { ApprovalBroker } from './tools-gateway/approval-broker.ts';
 import { CredentialKeyError, parseEncryptionKey, PostgresCredentialStore, type CredentialStore } from './tools-gateway/credential-store.ts';
 import { createGatewayExtras } from './tools-gateway/gateway-extension.ts';
 import { watchPairingCode } from './pairing-watch.ts';
 import { startServer, type AuditEntry, type RunningServer } from './server.ts';
-import { SessionHost } from './session-host.ts';
+import { SessionRegistry } from './session-registry.ts';
+import type { SessionHost } from './session-host.ts';
 import { BROWSER_TOOLS_UNAVAILABLE_NOTE, SYSTEM_PROMPT } from './system-prompt.ts';
-import type { SessionFactory } from './types.ts';
+import type { SessionContext, SessionFactory } from './types.ts';
 
 export const DEFAULT_PORT = 8787;
 export const DEFAULT_BROWSER_CONTROL_PORT = 8765;
@@ -59,6 +60,8 @@ export interface ServiceConfig {
   readonly identityOrigin?: string;
   /** ENABLE_TOOLS_GATEWAY — register the gateway's tools in every conversation (default off). */
   readonly toolsGatewayEnabled?: boolean;
+  /** MAX_RUN_MS — a run longer than this is stopped (default 20 minutes). */
+  readonly maxRunMs?: number;
   /** Path of the gateway tool registry (default: tools-gateway.config.yaml next to this service). */
   readonly toolsGatewayConfig?: string;
   /** CREDENTIAL_ENCRYPTION_KEY, as given (validated at startup when the gateway and identity are on). */
@@ -84,6 +87,12 @@ function parsePort(name: string, raw: string | undefined, fallback: number, min:
   return port;
 }
 
+function parsePositiveMs(name: string, raw: string): number {
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1000) throw new ConfigError(`${name} must be a whole number of milliseconds, at least 1000 (got "${raw}").`);
+  return n;
+}
+
 function parseBool(name: string, raw: string | undefined): boolean {
   if (raw === undefined || raw === '') return false;
   const lower = raw.trim().toLowerCase();
@@ -102,6 +111,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>, ho
   const databaseUrl = env['DATABASE_URL'] ?? '';
   const identityOrigin = env['IDENTITY_ORIGIN'];
   const toolsGatewayEnabled = parseBool('ENABLE_TOOLS_GATEWAY', env['ENABLE_TOOLS_GATEWAY']);
+  const maxRunMs = env['MAX_RUN_MS'] ? parsePositiveMs('MAX_RUN_MS', env['MAX_RUN_MS']) : undefined;
   return {
     port,
     browserControlPort,
@@ -111,6 +121,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>, ho
     ...(identityEnabled ? { identityEnabled, databaseUrl } : {}),
     ...(identityOrigin !== undefined && identityOrigin !== '' ? { identityOrigin } : {}),
     ...(toolsGatewayEnabled ? { toolsGatewayEnabled } : {}),
+    ...(maxRunMs !== undefined ? { maxRunMs } : {}),
     ...(env['TOOLS_GATEWAY_CONFIG'] ? { toolsGatewayConfig: env['TOOLS_GATEWAY_CONFIG'] } : {}),
     ...(env['CREDENTIAL_ENCRYPTION_KEY'] ? { credentialEncryptionKey: env['CREDENTIAL_ENCRYPTION_KEY'] } : {}),
   };
@@ -136,6 +147,8 @@ export interface StartDeps {
   readonly staticDir?: string;
   /** Replaces the default browser-control server definition; `[]` runs without browser tools. */
   readonly mcpServers?: readonly McpServerDefinition[];
+  /** Maximum run time (tests shorten it). */
+  readonly maxRunMs?: number;
   /** How long to wait for the browser tools to appear in a new conversation (tests shorten it). */
   readonly toolsTimeoutMs?: number;
   /** Called with human-readable startup lines. */
@@ -145,6 +158,9 @@ export interface StartDeps {
 export interface RunningService {
   readonly url: string;
   readonly port: number;
+  /** Every user's conversation host. */
+  readonly registry: SessionRegistry;
+  /** The implicit local user's host (identity off). With identity on, look the user up in `registry`. */
   readonly host: SessionHost;
   close(): Promise<void>;
 }
@@ -227,9 +243,7 @@ export async function startService(config: ServiceConfig, deps: StartDeps = {}):
 
   const mcpServers = deps.mcpServers ?? [browserControlServer(config)];
 
-  // Tools gateway (off unless ENABLE_TOOLS_GATEWAY=true): an inline Pi extension per conversation.
-  const approvals = new ApprovalBroker();
-  let hostRef: SessionHost | undefined;
+  // Tools gateway (off unless ENABLE_TOOLS_GATEWAY=true): session extras per conversation.
   let credentials: CredentialStore | undefined;
   if (config.toolsGatewayEnabled && identity && config.credentialEncryptionKey) {
     try {
@@ -241,15 +255,17 @@ export async function startService(config: ServiceConfig, deps: StartDeps = {}):
     }
   }
   const gateway = config.toolsGatewayEnabled
-    ? createGatewayExtras({
-        configPath: config.toolsGatewayConfig ?? DEFAULT_TOOLS_GATEWAY_CONFIG,
-        getUserId: () => hostRef?.ownerUserId ?? null,
-        ...(credentials ? { credentials } : {}),
-        approvals,
-        onLoaded: (names) => log(names.length > 0 ? `Tools gateway: ${names.length} tool(s) available: ${names.join(', ')}` : 'Tools gateway: enabled, no tools are configured.'),
-        onWarning: (message) => log(`Warning: ${message}`),
-        onError: (message) => log(`Warning: ${message}. The gateway tools are not available in this conversation.`),
-      })
+    ? (ctx: SessionContext) =>
+        createGatewayExtras({
+          configPath: config.toolsGatewayConfig ?? DEFAULT_TOOLS_GATEWAY_CONFIG,
+          // The conversation's own owner and approval channel: each user's session is built for them.
+          getUserId: () => ctx.userId,
+          approvals: ctx.approvals,
+          ...(credentials ? { credentials } : {}),
+          onLoaded: (names) => log(names.length > 0 ? `Tools gateway: ${names.length} tool(s) available: ${names.join(', ')}` : 'Tools gateway: enabled, no tools are configured.'),
+          onWarning: (message) => log(`Warning: ${message}`),
+          onError: (message) => log(`Warning: ${message}. The gateway tools are not available in this conversation.`),
+        })()
     : undefined;
 
   let factory: SessionFactory;
@@ -278,13 +294,18 @@ export async function startService(config: ServiceConfig, deps: StartDeps = {}):
     throw err;
   }
 
-  const host = new SessionHost(factory, { eager: true, onConversationEnd: () => approvals.cancelAll(), onStartError: (err) => log(`Warning: could not start the conversation yet (${err instanceof Error ? err.message : String(err)}); it will be retried with the first message.`) });
-  hostRef = host;
+  // One conversation per user; a session (and its helper processes) starts at that user's first message.
+  const registry = new SessionRegistry({
+    factory,
+    host: {
+      ...(deps.maxRunMs !== undefined ? { maxRunMs: deps.maxRunMs } : config.maxRunMs !== undefined ? { maxRunMs: config.maxRunMs } : {}),
+      onStartError: (err) => log(`Warning: could not start the conversation (${err instanceof Error ? err.message : String(err)}); it will be retried with the next message.`),
+    },
+  });
   let server: RunningServer;
   try {
     server = await startServer({
-      host,
-      ...(config.toolsGatewayEnabled ? { approvals } : {}),
+      hosts: registry,
       staticDir: deps.staticDir ?? DEFAULT_STATIC_DIR,
       port: config.port,
       ...(identity
@@ -297,7 +318,7 @@ export async function startService(config: ServiceConfig, deps: StartDeps = {}):
         : {}),
     });
   } catch (err) {
-    await host.dispose();
+    await registry.disposeAll();
     if (identity) await identity.pool.end().catch(() => {});
     rmSync(cwd, { recursive: true, force: true });
     throw err;
@@ -311,18 +332,20 @@ export async function startService(config: ServiceConfig, deps: StartDeps = {}):
   let pairing: { stop(): void } | undefined;
   if (mcpServers.some((s) => s.name === MCP_SERVER_NAME)) {
     pairing = watchPairingCode(join(config.stateDir, 'pairing-code'), log);
-    log(`Starting the browser tools; the extension pairing code will be shown here in a moment (the extension connects to port ${config.browserControlPort}).`);
+    log(`The browser tools start with a conversation's first message; the extension pairing code will be shown here then (the extension connects to port ${config.browserControlPort}).`);
   }
-  void host.warmUp();
 
   return {
     url: server.url,
     port: server.port,
-    host,
+    registry,
+    get host() {
+      return registry.getOrCreate(undefined);
+    },
     close: async () => {
       pairing?.stop();
       await server.close();
-      await host.dispose();
+      await registry.disposeAll();
       if (identity) await identity.pool.end().catch(() => {});
       rmSync(cwd, { recursive: true, force: true });
     },

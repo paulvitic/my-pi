@@ -498,55 +498,76 @@ test('a failed warm-up is reported, and the first message retries', async () => 
 });
 
 // ---------------------------------------------------------------------------
-// Task 5.1: Session scoping — conversation ownership and cross-user rejection
+// One conversation per user: owner fixed at construction, own approvals, shared model gate
 
-test('first send claims conversation ownership when userId is provided', async () => {
-  const { host } = setup(async (_text, s) => { s.messages.push({ role: 'assistant', content: [{ type: 'text', text: 'ok' }] }); });
-  assert.equal(host.ownerUserId, undefined);
-  host.send('hello', 'user-alice');
-  await host.whenIdle();
-  assert.equal(host.ownerUserId, 'user-alice');
-  assert.equal(host.lastUserId, 'user-alice');
-});
+import { InferenceGate } from '../services/agent-session/src/inference-gate.ts';
+import type { SessionContext } from '../services/agent-session/src/types.ts';
 
-test('reset by same user succeeds and keeps ownership', async () => {
-  const { host } = setup(async (_text, s) => { s.messages.push({ role: 'assistant', content: [{ type: 'text', text: 'ok' }] }); });
-  host.send('hello', 'user-alice');
-  await host.whenIdle();
-  assert.equal(host.reset('user-alice'), 'ok');
-  assert.equal(host.ownerUserId, 'user-alice');
-});
+const okScript: FakeSession['script'] = async (_t, s) => { s.messages.push({ role: 'assistant', content: [{ type: 'text', text: 'ok' }] }); };
 
-test('reset by different user is rejected with forbidden', async () => {
-  const { host } = setup(async (_text, s) => { s.messages.push({ role: 'assistant', content: [{ type: 'text', text: 'ok' }] }); });
-  host.send('hello', 'user-alice');
-  await host.whenIdle();
-  assert.equal(host.reset('user-bob'), 'forbidden');
-  // Ownership unchanged.
-  assert.equal(host.ownerUserId, 'user-alice');
-});
+function hostFor(owner: string | undefined, gate: InferenceGate | undefined, session: FakeSession, extra: Record<string, unknown> = {}) {
+  const contexts: SessionContext[] = [];
+  const host = new SessionHost(async (ctx) => { contexts.push(ctx); return session; }, {
+    ...(owner !== undefined ? { owner, ownerName: owner.toUpperCase() } : {}),
+    ...(gate ? { gate } : {}),
+    ...extra,
+  });
+  return { host, contexts };
+}
 
-test('reset without userId (identity disabled) always succeeds', async () => {
-  const { host } = setup(async (_text, s) => { s.messages.push({ role: 'assistant', content: [{ type: 'text', text: 'ok' }] }); });
-  host.send('hello', 'user-alice');
+test('the owner is fixed at construction and never changed by who sends or resets', async () => {
+  const s = new FakeSession(); s.script = okScript;
+  const { host } = hostFor('alice', undefined, s);
+  assert.equal(host.ownerUserId, 'alice');
+  host.send('hello', 'someone-else');
   await host.whenIdle();
-  // No userId passed — identity disabled path, no ownership check.
+  assert.equal(host.ownerUserId, 'alice');
+  assert.equal(host.lastUserId, 'someone-else');
   assert.equal(host.reset(), 'ok');
+  assert.equal(host.ownerUserId, 'alice');
 });
 
-test('send by a second user does not change ownership but still runs', async () => {
-  const { host } = setup(async (_text, s) => { s.messages.push({ role: 'assistant', content: [{ type: 'text', text: 'ok' }] }); });
-  host.send('hello', 'user-alice');
+test('the session is built for the owner with the conversation\'s own approval channel', async () => {
+  const s = new FakeSession(); s.script = okScript;
+  const { host, contexts } = hostFor('alice', undefined, s);
+  assert.equal(contexts.length, 0, 'nothing is created until the first message');
+  host.send('hi');
   await host.whenIdle();
-  assert.equal(host.ownerUserId, 'user-alice');
-  // A different user sends a message — it runs (the spec only restricts *new conversations*,
-  // not continued messages in the same conversation).
-  const result = host.send('hi from bob', 'user-bob');
-  assert.equal(result.ok, true);
-  await host.whenIdle();
-  // Ownership stays with alice; lastUserId reflects the most recent sender.
-  assert.equal(host.ownerUserId, 'user-alice');
-  assert.equal(host.lastUserId, 'user-bob');
+  assert.equal(contexts.length, 1);
+  assert.equal(contexts[0]!.userId, 'alice');
+  assert.equal(contexts[0]!.approvals, host.approvals);
+  const noOwner = hostFor(undefined, undefined, Object.assign(new FakeSession(), { script: okScript }));
+  noOwner.host.send('hi');
+  await noOwner.host.whenIdle();
+  assert.equal(noOwner.contexts[0]!.userId, null);
+});
+
+test('approval proposals reach only this conversation\'s listeners, and only its owner\'s decisions count', async () => {
+  const a = hostFor('alice', undefined, new FakeSession()).host;
+  const b = hostFor('bob', undefined, new FakeSession()).host;
+  const seenA: ServiceEvent[] = [];
+  const seenB: ServiceEvent[] = [];
+  a.subscribe((e) => seenA.push(e));
+  b.subscribe((e) => seenB.push(e));
+  const waiting = a.approvals.request({ tool: 't', description: 'Do it', timeoutMs: 5000 });
+  const id = a.approvals.pending()[0]!.id;
+  assert.deepEqual(seenA.map((e) => e.type), ['approval-request']);
+  assert.deepEqual(seenB, []);
+  assert.deepEqual(a.pendingApprovals().map((e) => e.type), ['approval-request']);
+  assert.deepEqual(b.pendingApprovals(), []);
+  assert.equal(b.decideApproval(id, 'approve'), 'unknown', 'bob cannot decide alice\'s proposal');
+  assert.equal(a.approvals.pending().length, 1);
+  assert.equal(a.decideApproval(id, 'approve'), 'ok');
+  assert.equal(await waiting, 'approved');
+  assert.deepEqual(seenA.map((e) => e.type), ['approval-request', 'approval-resolved']);
+});
+
+test('a new conversation cancels proposals still waiting in it', async () => {
+  const s = new FakeSession();
+  const { host } = hostFor('alice', undefined, s);
+  const waiting = host.approvals.request({ tool: 't', description: 'd', timeoutMs: 5000 });
+  assert.equal(host.reset(), 'ok');
+  assert.equal(await waiting, 'cancelled');
 });
 
 test('a session with a tools status tells the page when the conversation starts, before any message, and says so once', async () => {

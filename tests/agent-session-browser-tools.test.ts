@@ -102,16 +102,15 @@ test('definition: the child is the repository\'s browser-control server on the c
   assert.equal(def.env?.['PAIRING_CODE_FILE'], join(e.config.stateDir, 'pairing-code'));
 });
 
-test('the pairing code appears on the service console but in no HTTP response', async () => {
+test('the pairing code appears on the service console (after the first message) but in no HTTP response', async () => {
   const e = await env();
   const lines: string[] = [];
   const svc = await startService(e.config, { staticDir: mkTmp('static-'), log: (l) => lines.push(l) });
   try {
-    // The browser tools start with the service: the code appears with no message sent.
-    await until(() => lines.some((l) => l.includes('pairing code:')), 20_000);
-    // A message (the model is unreachable, which is fine) must not change that.
+    // The browser tools start with the conversation's first message (the model is unreachable, which is fine).
     const res = await fetch(`${svc.url}/api/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'hello' }) });
     assert.equal(res.status, 202);
+    await until(() => lines.some((l) => l.includes('pairing code:')), 20_000);
     const code = /pairing code: ([0-9a-f]{8})/.exec(lines.join('\n'))![1]!;
     await svc.host.whenIdle();
 
@@ -144,12 +143,12 @@ test('if the browser-control server cannot start, the service says so and plain 
   const events: string[] = [];
   svc.host.subscribe((ev) => events.push(ev.type === 'error' ? `error:${ev.message}` : ev.type));
   try {
-    // The operator is told at startup, before anyone sends a message, and the message names the port.
+    // The conversation (and so the browser tools) start with the first message; the operator is told, naming the port.
+    assert.equal((await postJson(svc.url, '/api/messages', { message: 'hello' })).status, 202);
     await until(() => lines.some((l) => l.startsWith('Warning:') && new RegExp(`port ${e.config.browserControlPort} is already in use`).test(l)), 10_000);
     assert.deepEqual(svc.host.toolsStatus()?.available, false);
     assert.match(svc.host.toolsStatus()?.message ?? '', /another browser-control program is already running/);
-    // A page that connects now learns it at once (no message needed).
-    assert.equal((await postJson(svc.url, '/api/messages', { message: 'hello' })).status, 202);
+    // A page that connects later learns it at once from the event stream replay.
     await svc.host.whenIdle();
     assert.ok(!events.some((x) => x.startsWith('error:The browser tools')), 'no duplicate error on the first message: the status already said it');
     // The conversation itself ran (the unreachable fake model produced its own, separate, error).
@@ -166,6 +165,8 @@ test('stopping the service stops the browser-control child (its port is released
   const e = await env();
   const lines: string[] = [];
   const svc = await startService(e.config, { staticDir: mkTmp('static-'), log: (l) => lines.push(l) });
+  assert.equal(await portAccepts(e.config.browserControlPort), false, 'nothing listens before the first message');
+  assert.equal((await postJson(svc.url, '/api/messages', { message: 'hello' })).status, 202);
   await until(() => lines.some((l) => l.includes('pairing code:')), 20_000);
   assert.equal(await portAccepts(e.config.browserControlPort), true, 'child is listening while the service runs');
   await svc.close();
@@ -178,9 +179,12 @@ test('a new conversation restarts the browser tools cleanly (the extension port 
   const lines: string[] = [];
   const svc = await startService(e.config, { staticDir: mkTmp('static-'), toolsTimeoutMs: 15_000, log: (l) => lines.push(l) });
   try {
+    assert.equal((await postJson(svc.url, '/api/messages', { message: 'hello' })).status, 202);
     await until(() => lines.filter((l) => l.includes('pairing code:')).length >= 1, 20_000);
+    await svc.host.whenIdle();
     assert.equal((await postJson(svc.url, '/api/reset', {})).status, 200);
-    // No message needed: the new conversation's browser tools (and a fresh code) come up by themselves.
+    // The old server stops with the old conversation; the next message starts a new one with a fresh code.
+    assert.equal((await postJson(svc.url, '/api/messages', { message: 'again' })).status, 202);
     await until(() => lines.filter((l) => l.includes('pairing code:')).length >= 2, 20_000);
     const codes = [...lines.join('\n').matchAll(/pairing code: ([0-9a-f]{8})/g)].map((m) => m[1]);
     assert.notEqual(codes[0], codes[1], 'each conversation gets a new code (known limitation)');

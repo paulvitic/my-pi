@@ -4,21 +4,21 @@
 
 ## 1. Prerequisites
 
-- [ ] 1.1 Apply `surface-browser-tools-availability` first (decided); this change then makes its status per session.
+- [x] 1.1 Apply `surface-browser-tools-availability` first (decided); this change then makes its status per session.
 
 ## 2. Session registry
 
-- [ ] 2.1 Make `SessionHost` take its owner at construction and own its `ApprovalBroker`; remove mutable `ownerUserId` and the cross-user `forbidden` reset path.
-- [ ] 2.2 Add `SessionRegistry` (`getOrCreate`, `get`, `dispose`, `disposeAll`) with the implicit `local` user when identity is off. All existing tests pass for identity off.
+- [x] 2.1 Make `SessionHost` take its owner at construction and own its `ApprovalBroker`; remove mutable `ownerUserId` and the cross-user `forbidden` reset path.
+- [x] 2.2 Add `SessionRegistry` (`getOrCreate`, `get`, `dispose`, `disposeAll`) with the implicit `local` user when identity is off. All existing tests pass for identity off.
 
 ## 3. Server scoping
 
-- [ ] 3.1 Resolve the caller's host per request in `server.ts` for `/api/messages`, `/api/stop`, `/api/reset`, `/api/history`, `/api/events`, `/api/approvals`; reading never creates a session.
+- [x] 3.1 Resolve the caller's host per request in `server.ts` for `/api/messages`, `/api/stop`, `/api/reset`, `/api/history`, `/api/events`, `/api/approvals`; reading never creates a session.
 - [ ] 3.2 Multi-user isolation tests for every endpoint, including a user with no session and a decision naming another user's proposal.
 
 ## 4. Lazy creation
 
-- [ ] 4.1 Remove the service-start warm-up; create the session on the first message. Keep a start-up log line saying where the pairing code will appear.
+- [x] 4.1 Remove the service-start warm-up; create the session on the first message. Keep a start-up log line saying where the pairing code will appear.
 - [ ] 4.2 Adapt the tools gateway: `getUserId` is the host's fixed owner, `approvals` its broker; delete the owner-unknown path; test a credentialed service on a first message.
 
 ## 5. Browser tools (no new mechanism)

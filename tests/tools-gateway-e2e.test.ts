@@ -90,17 +90,14 @@ async function chat(text: string, decide?: 'approve' | 'reject'): Promise<{ even
 }
 const toolEnd = (events: Frame[]): Frame | undefined => events.find((e) => e.type === 'tool-end');
 
-test('e2e: tools and services are loaded and the startup log says so', async () => {
-  for (let i = 0; i < 50 && !lines.some((l) => /Tools gateway: \d tool/.test(l)); i++) await new Promise((r) => setTimeout(r, 100));
-  assert.ok(lines.some((l) => /Tools gateway: 4 tool\(s\) available: gateway__echo, gateway__make_thing, mcp__mock__\*, mcp__gated__\*/.test(l)), lines.join('\n'));
-});
-
 test('e2e: a read-only remote tool runs through Pi\'s MCP client with no approval', async () => {
   const { events, reply, proposals } = await chat('Please search for cats');
   assert.equal(events.find((e) => e.type === 'tool-start')?.['name'], 'mcp__mock__mock_search');
   assert.equal(toolEnd(events)?.['ok'], true);
   assert.equal(proposals.length, 0);
   assert.match(reply, new RegExp(MOCK_RESULTS[0]!));
+  // The gateway loads when the session is built, at the first message, and the log says what it loaded.
+  assert.ok(lines.some((l) => /Tools gateway: 4 tool\(s\) available: gateway__echo, gateway__make_thing, mcp__mock__\*, mcp__gated__\*/.test(l)), lines.join('\n'));
 });
 
 test('e2e: an unlisted remote tool asks first; approved it runs, rejected it never reaches the backend', async () => {

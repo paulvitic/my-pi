@@ -21,4 +21,4 @@
 ## 5. Docs and verification
 
 - [x] 5.1 Update `docs/troubleshooting.md` and `docs/quick-start.md` using the okf-knowledge skill: the service starts its own browser-control server, and a standalone one must not run at the same time.
-- [ ] 5.2 Run `pnpm typecheck` and `pnpm test`. Manually repeat the UAT: port conflict shows the notice and an honest agent; a clean start shows tools working.
+- [x] 5.2 Run `pnpm typecheck` and `pnpm test`. Manually repeat the UAT: port conflict shows the notice and an honest agent; a clean start shows tools working.

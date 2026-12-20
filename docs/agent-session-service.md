@@ -3,7 +3,7 @@ type: Runbook
 title: "Agent Session Service"
 tags: [my-pi]
 status: stable
-generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T16:30:54Z }
+generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T16:52:20Z }
 sources:
   - id: service
     resource: ../services/agent-session/src/index.ts
@@ -92,44 +92,57 @@ browser tools are reported unavailable and plain conversation still works; set
 
 ## Tools gateway
 
-<a id="tools-gateway"></a>Optional, off by default. With `ENABLE_TOOLS_GATEWAY=true` the agent also gets the tools
-listed in `services/agent-session/tools-gateway.config.yaml`, named `gateway__<tool>`. The registry ships
-empty. Design: [ADR 008](/decisions/008-agent-tools-gateway.md).
+<a id="tools-gateway"></a>Optional, off by default. With `ENABLE_TOOLS_GATEWAY=true` the agent also gets the tools listed in
+`services/agent-session/tools-gateway.config.yaml`. The registry ships empty. There is no gateway process: in-process tools
+are registered with Pi (`gateway__<tool>`), and remote services are reached by Pi's own MCP client
+(`mcp__<service>__<tool>`). Design: [ADR 008](/decisions/008-agent-tools-gateway.md).
 
-**Register a tool.** Add an entry under `tools:` (the file's header comment documents every field):
+**Register an in-process tool.** Add an entry under `tools:` (the file's header comment documents every field):
 
 ```yaml
-- name: knowledge_vault_query          # lower_snake_case, unique
-  description: Search the knowledge vault.
-  inputSchema: { type: object, properties: { query: { type: string } }, required: [query] }
-  classification: read-only            # or mutation-gated (asks the user first)
-  backend: { type: in-process, handler: ./src/tools-gateway/modules/knowledge-vault.ts#queryVault }
+tools:
+  - name: knowledge_vault_query          # lower_snake_case, unique
+    description: Search the knowledge vault.
+    inputSchema: { type: object, properties: { query: { type: string } }, required: [query] }
+    classification: read-only            # or mutation-gated (asks the user first)
+    handler: ./src/tools-gateway/modules/knowledge-vault.ts#queryVault
 ```
 
-An in-process handler is `async (params, context) => string | { text }`; `context.userId` and
-`context.credentials` come from the gateway, never from the agent. Throw to report a failure.
-Start a **new chat** to pick up a change: the file is read when a conversation starts. An invalid
-entry stops all gateway tools from loading in that conversation and is printed on the console; chat
-and browser tools still work.
+A handler is `async (params, context) => string | { text }`; `context.userId` and `context.credentials` come from the
+service, never from the agent. Throw to report a failure.
 
-**Standalone service URLs.** Use `backend: { type: http-service, url: "http://127.0.0.1:3001/mcp", timeoutMs: 30000 }`.
-The service must speak MCP over Streamable HTTP and expose a tool with the same name. A service
-that is down does not stop the gateway: the agent gets a clear error for that call, and the console
-warns at start-up if the URL is unreachable.
+**Add a remote service.** Add an entry under `services:`; the service must speak MCP over Streamable HTTP.
 
-**Approvals.** A `mutation-gated` tool shows an approve/reject card in the chat page and runs only if
-the owner approves. Optional `approval:` gives the wording (`description: "Create branch {branch}"`),
-a `hint` and a `timeoutMs` (default 5 minutes).
+```yaml
+services:
+  - name: github
+    url: http://127.0.0.1:3002/mcp
+    timeoutMs: 30000                     # default 30000
+    credentialType: github_pat           # optional: the owner's token is sent as a bearer header
+    readOnlyTools: [search_code]         # every OTHER tool of this service asks for approval first
+```
 
-**Credentials.** A tool with `credentialType:` (`google_oauth`, `github_pat`) gets the signed-in user's
-credential as an `Authorization: Bearer` header. Needs `IDENTITY_ENABLED=true` and
-`CREDENTIAL_ENCRYPTION_KEY` (`openssl rand -base64 32`); table `user_credentials` comes from
-`pnpm migrate:identity`. **There is no user-facing way to connect an account yet**: credentials can
-only be stored through `PostgresCredentialStore` in code, so that flow is for a later change.
+A service that is down does not stop anything: the agent gets an error for that call, and the console warns when a
+conversation starts. Start a **new chat** to pick up any config change; the file is read when a conversation starts. An
+invalid entry stops all gateway tools from loading in that conversation and is printed on the console; chat and browser
+tools still work.
+
+**Approvals.** A mutation-gated tool, in-process or remote, shows an approve/reject card in the chat page and runs only
+if the conversation's owner approves. Remote tools are gated unless listed in `readOnlyTools`. Optional wording:
+`approval: { description: "Create branch {branch}", hint: "...", timeoutMs: 300000 }` on a tool, or `approvals:` per tool name
+on a service. Rejection or no decision in 5 minutes means the tool does not run.
+
+**Credentials.** Needs `IDENTITY_ENABLED=true` and `CREDENTIAL_ENCRYPTION_KEY` (`openssl rand -base64 32`); table
+`user_credentials` comes from `pnpm migrate:identity`. An in-process tool with `credentialType:` receives the owner's
+credential in `context.credentials`; a service with `credentialType:` receives it as `Authorization: Bearer ...`, resolved
+**when the conversation's session is built**. Limits: the owner must be known then (after "New chat", not for the first
+conversation after a service start), the token is not refreshed inside a conversation, and otherwise the service is left
+out and the console says why. **There is no user-facing way to connect an account yet**: credentials can only be stored
+through `PostgresCredentialStore` in code, so that flow is for a later change.
 
 **Rotating the key.** There is no rotation command. Set the new key and delete the old rows
-(`DELETE FROM user_credentials;`); users reconnect their accounts. Old rows cannot be read with a new
-key, and nothing is silently re-encrypted.
+(`DELETE FROM user_credentials;`); users reconnect their accounts. Old rows cannot be read with a new key, and nothing is
+silently re-encrypted.
 
 **Try it with the mock backend** (development only):
 
@@ -138,18 +151,20 @@ node tests/helpers/run-mock-mcp-server.ts 3901
 ENABLE_TOOLS_GATEWAY=true TOOLS_GATEWAY_CONFIG=services/agent-session/tools-gateway.config.mock.yaml pnpm start:agent
 ```
 
-Ask the assistant to search for something: it calls `gateway__mock_search` and quotes the canned results.
-Stop the mock and ask again to see the graceful error; restart it and the next call works.
+Ask the assistant to search for something: it calls `mcp__mock__mock_search` and quotes the canned results. Stop the mock
+and ask again to see the graceful error; restart it and the next call works.
 
 **Troubleshooting.**
 
 | Symptom | Likely cause |
 |---|---|
-| Console: `... is not valid / lower_snake_case / handler file not found` | A registry entry is wrong; the message names the tool. Fix it and start a new chat |
+| Console: `... lower_snake_case / handler file not found / valid http(s) "url"` | A registry entry is wrong; the message names the tool or service. Fix it and start a new chat |
 | Console: `CREDENTIAL_ENCRYPTION_KEY must decode to 32 bytes` at start-up | Key has the wrong length; regenerate with `openssl rand -base64 32` |
-| Agent says "You have not connected your ... account yet" | No stored credential for that user and type |
-| Agent says a tool is unavailable / timed out | The standalone backend is down or slow; check its URL and `timeoutMs` |
-| Approval card never appears | Gateway not enabled for this service, or the page is not signed in as the conversation's owner |
+| Console: `service "x" ... is left out of this conversation` | It needs a credential and the owner is unknown or has not connected one |
+| Agent says "You have not connected your ... account yet" | No stored credential for that user and type (in-process tool) |
+| Agent says a tool is unavailable / timed out | The remote service is down or slow; check its URL and `timeoutMs` |
+| A read-only-looking remote tool keeps asking for approval | It is not listed in the service's `readOnlyTools` |
+| Approval card never appears | Gateway not enabled, or the page is not signed in as the conversation's owner |
 
 ## Checks
 

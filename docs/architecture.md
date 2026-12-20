@@ -3,7 +3,7 @@ type: Reference
 title: "Architecture Overview"
 tags: [my-pi]
 status: stable
-generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T16:30:54Z }
+generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T16:52:20Z }
 sources:
   - id: identity-service-doc
     resource: /identity-service.md
@@ -125,15 +125,16 @@ TypeScript compiled with `tsc` only.
 without changing how the session is built and without a deployable per capability.
 Decision record: [ADR 008](/decisions/008-agent-tools-gateway.md). Runbook: [Agent Session Service](/agent-session-service.md#tools-gateway).
 
-**How it works:** an inline Pi extension, rebuilt for each conversation, registers every tool listed in
-`tools-gateway.config.yaml` as `gateway__<tool>`. A call is routed by the tool's registration:
+**It is not a separate layer.** For each conversation the service reads `tools-gateway.config.yaml` and gives the
+Pi session three things: in-process tools (registered as `gateway__<tool>`), remote MCP services (handed to Pi's own
+MCP client, appearing as `mcp__<service>__<tool>`), and one approval hook.
 
 ```
-Agent -- gateway__<tool> --> Tools Gateway (extension, in the agent-session process)
-                               |  1. resolve the session owner and their credential (PostgreSQL, encrypted)
-                               |  2. mutation-gated? ask the owner in the chat page and wait (approve / reject / timeout)
-                               +--> in-process module  (handler function, no network)
-                               +--> standalone HTTP MCP service  (Streamable HTTP, bearer credential, 30 s timeout)
+Agent -- any tool call --> Pi session (in the agent-session process)
+                             |  approval hook: mutation-gated? ask the owner in the chat page, wait (approve / reject / timeout)
+                             +--> gateway__<tool>      in-process handler (gets the owner's credential in its context)
+                             +--> mcp__<service>__...  Pi's MCP client --> standalone MCP service (bearer header, 30 s timeout)
+                             +--> mcp__browser_control__...  the browser tools (their own approval, in the extension)
 ```
 
 **Current Status:** ✅ Built, off by default (`ENABLE_TOOLS_GATEWAY=true`). No real integration uses it yet;

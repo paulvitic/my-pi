@@ -1,8 +1,9 @@
 /**
  * Types for the agent tools gateway (see openspec change define-agent-tools-gateway).
  *
- * A tool is registered once, with a classification and a backend. The gateway exposes every
- * registered tool to the agent as one MCP server and routes each call to its backend.
+ * Two kinds of tool, one set of rules: in-process tools (a handler function run by the service)
+ * and remote services (MCP servers reached by Pi's own MCP client). Both are classified read-only
+ * or mutation-gated; gated calls wait for the owner's approval in the chat page.
  */
 
 /** Read-only tools run immediately; mutation-gated tools need the user's approval first. */
@@ -11,11 +12,6 @@ export type ToolClassification = 'read-only' | 'mutation-gated';
 /** Kinds of per-user credential a tool may need. Stored per (userId, type). */
 export const CREDENTIAL_TYPES = ['google_oauth', 'github_pat'] as const;
 export type CredentialType = (typeof CREDENTIAL_TYPES)[number];
-
-/** Where a tool call is executed. */
-export type ToolBackend =
-  | { readonly type: 'in-process'; readonly handler: string }
-  | { readonly type: 'http-service'; readonly url: string; readonly timeoutMs?: number };
 
 /** How a mutation-gated tool is presented to the user for approval. */
 export interface ApprovalMetadata {
@@ -30,19 +26,37 @@ export interface ApprovalMetadata {
 /** Default time the user has to decide on a proposal. */
 export const DEFAULT_APPROVAL_TIMEOUT_MS = 5 * 60_000;
 
-/** One tool as declared in the gateway configuration. */
+/** An in-process tool as declared in the gateway configuration. */
 export interface ToolRegistration {
   readonly name: string;
   readonly description: string;
   /** JSON Schema for the tool's arguments. */
   readonly inputSchema: { readonly type: 'object'; readonly [key: string]: unknown };
   readonly classification: ToolClassification;
-  readonly backend: ToolBackend;
+  /** `<file>#<export>`, relative to the config file; an async function (params, context) => string | { text }. */
+  readonly handler: string;
   /** Credential the gateway injects for the current user; never supplied by the agent. */
   readonly credentialType?: CredentialType;
   /** Presentation and timeout of the approval request. Only for `mutation-gated` tools. */
   readonly approval?: ApprovalMetadata;
 }
+
+/** A remote MCP service as declared in the configuration; Pi's MCP client reaches it over Streamable HTTP. */
+export interface ServiceRegistration {
+  /** lower_snake_case; its tools are named `mcp__<name>__<tool>`. */
+  readonly name: string;
+  readonly url: string;
+  /** Request timeout. Default 30 s. */
+  readonly timeoutMs?: number;
+  /** The owner's credential of this type is sent as a bearer token. */
+  readonly credentialType?: CredentialType;
+  /** Tools that need no approval. Every other tool of the service is mutation-gated. */
+  readonly readOnlyTools: readonly string[];
+  /** Approval wording and timeout per tool name. */
+  readonly approvals: Readonly<Record<string, ApprovalMetadata>>;
+}
+
+export const DEFAULT_SERVICE_TIMEOUT_MS = 30_000;
 
 /** Who a tool call is for and what the gateway resolved on their behalf. */
 export interface ToolContext {

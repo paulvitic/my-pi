@@ -29,7 +29,7 @@ import { AgentConfigError, MCP_SERVER_NAME, createSessionFactory, type AgentOpti
 import { createAuthRoutes } from './auth-routes.ts';
 import { ApprovalBroker } from './tools-gateway/approval-broker.ts';
 import { CredentialKeyError, parseEncryptionKey, PostgresCredentialStore, type CredentialStore } from './tools-gateway/credential-store.ts';
-import { createGatewayExtension, GATEWAY_TOOLS_PATTERN } from './tools-gateway/gateway-extension.ts';
+import { createGatewayExtras } from './tools-gateway/gateway-extension.ts';
 import { watchPairingCode } from './pairing-watch.ts';
 import { startServer, type AuditEntry, type RunningServer } from './server.ts';
 import { SessionHost } from './session-host.ts';
@@ -230,7 +230,7 @@ export async function startService(config: ServiceConfig, deps: StartDeps = {}):
     }
   }
   const gateway = config.toolsGatewayEnabled
-    ? createGatewayExtension({
+    ? createGatewayExtras({
         configPath: config.toolsGatewayConfig ?? DEFAULT_TOOLS_GATEWAY_CONFIG,
         getUserId: () => hostRef?.ownerUserId ?? null,
         ...(credentials ? { credentials } : {}),
@@ -248,7 +248,7 @@ export async function startService(config: ServiceConfig, deps: StartDeps = {}):
       stateDir: config.stateDir,
       systemPrompt: SYSTEM_PROMPT,
       mcpServers,
-      ...(gateway ? { extensionFactories: [gateway], extraToolPatterns: [GATEWAY_TOOLS_PATTERN] } : {}),
+      ...(gateway ? { sessionExtras: gateway } : {}),
       ...(deps.toolsTimeoutMs !== undefined ? { toolsTimeoutMs: deps.toolsTimeoutMs } : {}),
       onToolsUnavailable: (message) => log(`Warning: ${message}`),
       ...(config.model ? { model: config.model } : {}),

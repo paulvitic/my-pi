@@ -1,7 +1,7 @@
 /**
  * A scripted OpenAI-compatible chat server, so the real Pi agent loop can run end to end without a
  * real model. Rule: if the newest message is a tool result, answer with text that quotes it;
- * if the user asks to "search", call `toolName` (default `gateway__mock_search`); otherwise reply with plain text.
+ * if the user asks to "search", call `toolName` (default `mcp__mock__mock_search`); "use <tool>" calls that tool; otherwise reply with plain text.
  */
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -17,7 +17,7 @@ export interface FakeModel {
 const textOf = (c: unknown): string =>
   typeof c === 'string' ? c : Array.isArray(c) ? c.map((p: { text?: string }) => p.text ?? '').join('') : '';
 
-export async function startFakeModel(toolName = 'gateway__mock_search'): Promise<FakeModel> {
+export async function startFakeModel(toolName = 'mcp__mock__mock_search'): Promise<FakeModel> {
   const requests: Msg[][] = [];
   const http: Server = createServer((req, res) => {
     const chunks: Buffer[] = [];
@@ -32,8 +32,10 @@ export async function startFakeModel(toolName = 'gateway__mock_search'): Promise
       let sse = '';
       if (last?.role === 'tool') {
         sse = send({ role: 'assistant', content: `RESULT: ${textOf(last.content)}` }, null) + send({}, 'stop');
-      } else if (/search/i.test(textOf(last?.content))) {
-        sse = send({ role: 'assistant', tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: { name: toolName, arguments: JSON.stringify({ query: 'cats' }) } }] }, null) + send({}, 'tool_calls');
+      } else if (/search|use \S+/i.test(textOf(last?.content))) {
+        const named = /use (\S+)/i.exec(textOf(last?.content))?.[1];
+        const args = named === undefined || named.startsWith('mcp__') ? { query: 'cats' } : { message: 'hi', name: 'cup' };
+        sse = send({ role: 'assistant', tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: { name: named ?? toolName, arguments: JSON.stringify(args) } }] }, null) + send({}, 'tool_calls');
       } else {
         sse = send({ role: 'assistant', content: 'Hello there.' }, null) + send({}, 'stop');
       }

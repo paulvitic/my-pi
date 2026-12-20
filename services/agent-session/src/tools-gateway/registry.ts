@@ -1,16 +1,19 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
-import { CREDENTIAL_TYPES, type ApprovalMetadata, type CredentialType, type ToolBackend, type ToolClassification, type ToolRegistration } from './types.ts';
+import {
+  CREDENTIAL_TYPES, type ApprovalMetadata, type CredentialType, type ServiceRegistration, type ToolClassification, type ToolRegistration,
+} from './types.ts';
 
-/** Tools the gateway serves, by name. Populated from configuration (see loadRegistry). */
+/** In-process tools the gateway serves, by name. */
 export type ToolRegistry = ReadonlyMap<string, ToolRegistration>;
 
-export function emptyRegistry(): ToolRegistry {
-  return new Map();
+export interface GatewayConfig {
+  readonly tools: ToolRegistry;
+  readonly services: readonly ServiceRegistration[];
 }
 
-/** The configuration is wrong; the message says which tool and what to fix. */
+/** The configuration is wrong; the message says which tool or service and what to fix. */
 export class RegistryConfigError extends Error {
   constructor(message: string) {
     super(message);
@@ -24,40 +27,7 @@ const CLASSIFICATIONS: readonly ToolClassification[] = ['read-only', 'mutation-g
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-function parseBackend(label: string, raw: unknown, baseDir: string): ToolBackend {
-  if (!isObj(raw)) throw new RegistryConfigError(`${label}: "backend" is required`);
-  if (raw['type'] === 'in-process') {
-    const handler = raw['handler'];
-    if (typeof handler !== 'string' || !/^.+#[A-Za-z_$][\w$]*$/.test(handler)) {
-      throw new RegistryConfigError(`${label}: in-process backend needs "handler" as "<file>#<export>"`);
-    }
-    const file = resolve(baseDir, handler.slice(0, handler.lastIndexOf('#')));
-    if (!existsSync(file)) throw new RegistryConfigError(`${label}: handler file not found: ${file}`);
-    return { type: 'in-process', handler };
-  }
-  if (raw['type'] === 'http-service') {
-    const url = raw['url'];
-    let parsed: URL | undefined;
-    try {
-      parsed = typeof url === 'string' ? new URL(url) : undefined;
-    } catch {
-      parsed = undefined;
-    }
-    if (!parsed || (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')) {
-      throw new RegistryConfigError(`${label}: http-service backend needs a valid http(s) "url" (got ${JSON.stringify(url)})`);
-    }
-    const timeoutMs = raw['timeoutMs'];
-    if (timeoutMs !== undefined && (typeof timeoutMs !== 'number' || !(timeoutMs > 0))) {
-      throw new RegistryConfigError(`${label}: "timeoutMs" must be a positive number`);
-    }
-    return { type: 'http-service', url: parsed.toString(), ...(timeoutMs !== undefined ? { timeoutMs } : {}) };
-  }
-  throw new RegistryConfigError(`${label}: backend "type" must be "in-process" or "http-service"`);
-}
-
-function parseApproval(label: string, raw: unknown, classification: ToolClassification): ApprovalMetadata | undefined {
-  if (raw === undefined) return undefined;
-  if (classification !== 'mutation-gated') throw new RegistryConfigError(`${label}: "approval" only applies to mutation-gated tools`);
+function parseApprovalObject(label: string, raw: unknown): ApprovalMetadata {
   if (!isObj(raw)) throw new RegistryConfigError(`${label}: "approval" must be a mapping`);
   const { description, hint, timeoutMs } = raw;
   if (description !== undefined && (typeof description !== 'string' || description.trim() === '')) throw new RegistryConfigError(`${label}: approval "description" must be a non-empty string`);
@@ -68,6 +38,12 @@ function parseApproval(label: string, raw: unknown, classification: ToolClassifi
     ...(hint !== undefined ? { hint: hint as string } : {}),
     ...(timeoutMs !== undefined ? { timeoutMs: timeoutMs as number } : {}),
   };
+}
+
+function parseCredentialType(label: string, raw: unknown): CredentialType | undefined {
+  if (raw === undefined) return undefined;
+  if (!CREDENTIAL_TYPES.includes(raw as CredentialType)) throw new RegistryConfigError(`${label}: "credentialType" must be one of ${CREDENTIAL_TYPES.join(', ')}`);
+  return raw as CredentialType;
 }
 
 function parseTool(raw: unknown, index: number, baseDir: string): ToolRegistration {
@@ -87,36 +63,94 @@ function parseTool(raw: unknown, index: number, baseDir: string): ToolRegistrati
   if (!CLASSIFICATIONS.includes(classification as ToolClassification)) {
     throw new RegistryConfigError(`${label}: "classification" must be read-only or mutation-gated`);
   }
-  const credentialType = raw['credentialType'];
-  if (credentialType !== undefined && !CREDENTIAL_TYPES.includes(credentialType as CredentialType)) {
-    throw new RegistryConfigError(`${label}: "credentialType" must be one of ${CREDENTIAL_TYPES.join(', ')}`);
+  const handler = raw['handler'];
+  if (typeof handler !== 'string' || !/^.+#[A-Za-z_$][\w$]*$/.test(handler)) {
+    throw new RegistryConfigError(`${label}: "handler" must be "<file>#<export>" (remote services go under "services:")`);
   }
-  const approval = parseApproval(label, raw['approval'], classification as ToolClassification);
+  const file = resolve(baseDir, handler.slice(0, handler.lastIndexOf('#')));
+  if (!existsSync(file)) throw new RegistryConfigError(`${label}: handler file not found: ${file}`);
+  const approvalRaw = raw['approval'];
+  if (approvalRaw !== undefined && classification !== 'mutation-gated') throw new RegistryConfigError(`${label}: "approval" only applies to mutation-gated tools`);
+  const credentialType = parseCredentialType(label, raw['credentialType']);
   return {
     name,
     description,
     inputSchema: inputSchema as ToolRegistration['inputSchema'],
     classification: classification as ToolClassification,
-    backend: parseBackend(label, raw['backend'], baseDir),
-    ...(credentialType !== undefined ? { credentialType: credentialType as CredentialType } : {}),
-    ...(approval !== undefined ? { approval } : {}),
+    handler,
+    ...(credentialType !== undefined ? { credentialType } : {}),
+    ...(approvalRaw !== undefined ? { approval: parseApprovalObject(label, approvalRaw) } : {}),
   };
 }
 
-/** Validates parsed YAML and returns the typed registry. `baseDir` resolves handler paths. */
-export function buildRegistry(doc: unknown, baseDir: string): ToolRegistry {
-  if (!isObj(doc) || !Array.isArray(doc['tools'])) throw new RegistryConfigError('config must contain a "tools" list');
-  const registry = new Map<string, ToolRegistration>();
-  doc['tools'].forEach((raw, i) => {
+function parseService(raw: unknown, index: number): ServiceRegistration {
+  if (!isObj(raw)) throw new RegistryConfigError(`services[${index}]: must be a mapping`);
+  const name = raw['name'];
+  if (typeof name !== 'string' || !NAME_PATTERN.test(name)) {
+    throw new RegistryConfigError(`services[${index}]: "name" must be lower_snake_case (got ${JSON.stringify(name)})`);
+  }
+  const label = `service "${name}"`;
+  const url = raw['url'];
+  let parsed: URL | undefined;
+  try {
+    parsed = typeof url === 'string' ? new URL(url) : undefined;
+  } catch {
+    parsed = undefined;
+  }
+  if (!parsed || (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')) {
+    throw new RegistryConfigError(`${label}: needs a valid http(s) "url" (got ${JSON.stringify(url)})`);
+  }
+  const timeoutMs = raw['timeoutMs'];
+  if (timeoutMs !== undefined && (typeof timeoutMs !== 'number' || !(timeoutMs > 0))) throw new RegistryConfigError(`${label}: "timeoutMs" must be a positive number`);
+  const readOnly = raw['readOnlyTools'] ?? [];
+  if (!Array.isArray(readOnly) || !readOnly.every((t) => typeof t === 'string')) throw new RegistryConfigError(`${label}: "readOnlyTools" must be a list of tool names`);
+  const approvalsRaw = raw['approvals'] ?? {};
+  if (!isObj(approvalsRaw)) throw new RegistryConfigError(`${label}: "approvals" must map tool names to approval settings`);
+  const approvals: Record<string, ApprovalMetadata> = {};
+  for (const [tool, value] of Object.entries(approvalsRaw)) {
+    if ((readOnly as string[]).includes(tool)) throw new RegistryConfigError(`${label}: "${tool}" is read-only, so it cannot have approval settings`);
+    approvals[tool] = parseApprovalObject(`${label} tool "${tool}"`, value);
+  }
+  const credentialType = parseCredentialType(label, raw['credentialType']);
+  return {
+    name,
+    url: parsed.toString(),
+    ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+    ...(credentialType !== undefined ? { credentialType } : {}),
+    readOnlyTools: readOnly as string[],
+    approvals,
+  };
+}
+
+/** Validates parsed YAML. `baseDir` resolves handler paths. Both lists are optional. */
+export function buildGatewayConfig(doc: unknown, baseDir: string): GatewayConfig {
+  if (!isObj(doc)) throw new RegistryConfigError('config must be a mapping with "tools" and/or "services" lists');
+  const toolsRaw = doc['tools'] ?? [];
+  const servicesRaw = doc['services'] ?? [];
+  if (!Array.isArray(toolsRaw)) throw new RegistryConfigError('"tools" must be a list');
+  if (!Array.isArray(servicesRaw)) throw new RegistryConfigError('"services" must be a list');
+  const tools = new Map<string, ToolRegistration>();
+  toolsRaw.forEach((raw, i) => {
     const tool = parseTool(raw, i, baseDir);
-    if (registry.has(tool.name)) throw new RegistryConfigError(`tool "${tool.name}" is registered twice`);
-    registry.set(tool.name, tool);
+    if (tools.has(tool.name)) throw new RegistryConfigError(`tool "${tool.name}" is registered twice`);
+    tools.set(tool.name, tool);
   });
-  return registry;
+  const services: ServiceRegistration[] = [];
+  servicesRaw.forEach((raw, i) => {
+    const service = parseService(raw, i);
+    if (services.some((s) => s.name === service.name)) throw new RegistryConfigError(`service "${service.name}" is registered twice`);
+    services.push(service);
+  });
+  return { tools, services };
+}
+
+/** The in-process tools of a parsed config (convenience for tests and small callers). */
+export function buildRegistry(doc: unknown, baseDir: string): ToolRegistry {
+  return buildGatewayConfig(doc, baseDir).tools;
 }
 
 /** Reads and validates a config file. Throws RegistryConfigError on any problem. */
-export function loadRegistry(configPath: string): ToolRegistry {
+export function loadGatewayConfig(configPath: string): GatewayConfig {
   let text: string;
   try {
     text = readFileSync(configPath, 'utf8');
@@ -129,21 +163,19 @@ export function loadRegistry(configPath: string): ToolRegistry {
   } catch (err) {
     throw new RegistryConfigError(`gateway config ${configPath} is not valid YAML: ${(err as Error).message}`);
   }
-  return buildRegistry(doc, dirname(resolve(configPath)));
+  return buildGatewayConfig(doc, dirname(resolve(configPath)));
 }
 
 /**
- * Startup diagnostic: which http-service tools cannot be reached right now. A backend that is
- * down does not stop the gateway (calls to it return a structured error); this only informs.
+ * Startup diagnostic: which services cannot be reached right now. A service that is down does not
+ * stop anything (calls to it return an error); this only informs.
  */
 export async function findUnreachableServices(
-  registry: ToolRegistry,
+  services: readonly ServiceRegistration[],
   probe: (url: string) => Promise<boolean>,
 ): Promise<string[]> {
   const down: string[] = [];
-  for (const tool of registry.values()) {
-    if (tool.backend.type === 'http-service' && !(await probe(tool.backend.url))) down.push(tool.name);
-  }
+  for (const s of services) if (!(await probe(s.url))) down.push(s.name);
   return down;
 }
 

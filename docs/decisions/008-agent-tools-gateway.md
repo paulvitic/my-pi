@@ -3,7 +3,7 @@ type: Reference
 title: "ADR 008: Agent Tools Gateway"
 tags: [my-pi]
 status: draft
-generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T16:30:32Z }
+generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T16:52:20Z }
 sources:
   - id: change-design
     resource: ../../openspec/changes/define-agent-tools-gateway/design.md
@@ -13,7 +13,10 @@ sources:
     title: agent-tools-gateway spec delta
   - id: gateway-code
     resource: ../../services/agent-session/src/tools-gateway/gateway-extension.ts
-    title: The Pi extension adapter (shipped code)
+    title: Per-conversation session extras (shipped code)
+  - id: spike
+    resource: ../../tests/pi-mcp-hook-spike.test.ts
+    title: Spike - Pi MCP over HTTP with a bearer header, and a tool_call hook that gates MCP tools
 ---
 
 # ADR 008: Agent Tools Gateway
@@ -31,54 +34,60 @@ GitHub, the knowledge vault) need a way to reach the agent without putting domai
 session service and without one deployable per capability at household scale. They also need
 per-user credentials and, when they change something, the user's approval.
 
-The Pi SDK runs a conversation as an in-process `AgentSession` object, not a process, and lets a host
-add tools with an inline extension (`pi.registerTool()`). A first design drafted the gateway as a
-stdio MCP child process like the browser-control server. That fails here: the child starts once,
-before the conversation's owner is known, and cannot reach the chat page to ask for approval.
+The Pi SDK runs a conversation as an in-process `AgentSession` object, not a process. A host adds
+tools with an inline extension (`pi.registerTool()`), connects MCP servers (stdio or Streamable
+HTTP, with headers) through Pi's own MCP client, and can hold or block any tool call with a
+`tool_call` hook.
+
+Two earlier drafts were dropped. A stdio MCP gateway child could not know the conversation's owner
+or reach the chat page. A gateway with its own HTTP proxy and MCP server duplicated what Pi's MCP
+client already does; a spike showed Pi's client carries a per-session bearer header and the hook
+can gate MCP tools.
 
 ## Decision
 
-1. **The gateway is an inline Pi extension inside the agent-session process.** A fresh one is built
-   for each conversation and registers each configured tool as `gateway__<tool>`. The tool allowlist
-   gains `gateway__*`. There is no gateway process.
-2. **Hybrid routing.** Each tool is registered in `tools-gateway.config.yaml` as either an
-   *in-process* handler (`<file>#<export>`) or an *http-service* backend (MCP over Streamable HTTP,
-   default 30 s timeout). Use a standalone service when a capability has its own credential
-   lifecycle, significant compute or memory, independent scaling, or complex state; otherwise an
-   in-process module.
-3. **Classification.** Every tool is `read-only` (runs at once) or `mutation-gated` (needs approval).
-   A mutation-gated tool with no approval channel is refused.
-4. **Approval is requested in the chat page**, not the extension popup. An `ApprovalBroker` holds the
-   proposal; the page shows an approve/reject card; only the conversation's owner can decide
-   (`POST /api/approvals`); rejection or a 5-minute timeout means the tool does not run and the
-   agent is told not to retry.
-5. **Credentials are per user and resolved inside the gateway.** The acting user is the session owner,
-   read when the tool is called, never an agent argument ([ADR 006](/decisions/006-identity-tenancy-and-browser-control-sessions.md)
-   tenancy rule). Credentials live in PostgreSQL ([ADR 002](/decisions/002-database-choice.md)),
-   encrypted with AES-256-GCM using `CREDENTIAL_ENCRYPTION_KEY`, bound to the user and type so a
-   copied row does not decrypt.
-6. **Configuration is read when a conversation starts**, so a new tool needs no change to the agent
-   session code and no hot-reload mechanism.
+There is **no separate gateway layer**. The "tools gateway" is a thin, in-process piece:
+
+1. **In-process tools** are listed in `tools-gateway.config.yaml` (`handler: <file>#<export>`) and
+   registered with Pi as `gateway__<tool>` for each conversation.
+2. **Remote services** are listed under `services:` and handed to Pi's MCP client over Streamable
+   HTTP (default 30 s timeout), appearing as `mcp__<service>__<tool>`. Use a standalone service when
+   a capability has its own credential lifecycle, significant compute or memory, independent scaling
+   or complex state; otherwise an in-process tool.
+3. **Approval is one `tool_call` hook.** In-process tools declare `read-only` or `mutation-gated`;
+   every tool of a remote service is mutation-gated unless listed in its `readOnlyTools` (fail
+   closed). A gated call waits for the conversation owner in the chat page: an `ApprovalBroker`, an
+   `approval-request` SSE event, an approve/reject card, and an owner-only `POST /api/approvals`.
+   Reject, a 5-minute timeout or cancellation block the call and tell the agent not to retry.
+4. **Credentials are per user and resolved by the service.** The user is the session owner, never an
+   agent argument ([ADR 006](/decisions/006-identity-tenancy-and-browser-control-sessions.md) tenancy
+   rule). They live in PostgreSQL ([ADR 002](/decisions/002-database-choice.md)), AES-256-GCM
+   encrypted with `CREDENTIAL_ENCRYPTION_KEY`, bound to user and type. In-process tools receive the
+   credential in their context at call time; a remote service receives it as a bearer header when the
+   conversation's session is built.
+5. **Configuration is read when a conversation starts**, so a new tool needs no change to the
+   session-building code and no hot reload. Everything is behind `ENABLE_TOOLS_GATEWAY=true`.
 
 ## Alternatives considered
 
-- **Stdio MCP gateway child process** — rejected for the reasons above (no owner, no chat channel).
-- **Standalone gateway microservice** — disproportionate operational weight for about six users;
-  extraction stays possible because the core (registry and router) is transport-independent.
-- **Reuse the extension popup for approvals** — it is tied to a paired browser tab; most gateway
-  tools have none.
+- **Stdio MCP gateway child process** — no owner known at start, no chat channel for approvals.
+- **A gateway with its own HTTP proxy and MCP server** — duplicates Pi's MCP client for no gain.
+- **Standalone gateway microservice** — disproportionate for about six users.
+- **Reuse the extension popup for approvals** — tied to a paired browser tab.
 - **Plaintext or per-service credential files; an external vault now** — unacceptable, fragile, and
   overkill for a LAN-first deployment. The store interface allows a later vault.
 
 ## Consequences
 
 - A faulty in-process tool runs inside the service process. Mitigation: handler errors become error
-  results and calls are time-bounded; heavy or risky tools go to standalone services.
-- Gateway tools exist only while the extension loads; an invalid configuration registers none and is
-  logged, and chat and browser tools keep working.
-- The MCP stdio server over the same core is kept as an optional adapter, not wired to the agent.
-- Not decided here: the user-facing flow for connecting an account (OAuth, token entry), audit
-  logging of gateway approvals, key rotation tooling, and any specific integration.
+  results; heavy or risky tools go to standalone services.
+- A remote service's bearer token is fixed for the conversation (no refresh inside it), and a service
+  that needs a credential is available only when the owner is known when the conversation starts
+  (after "New chat", not for the first conversation after a service start). Lazy session creation
+  would lift this.
+- Invalid configuration adds no gateway tools and is logged; chat and browser tools keep working.
+- Not decided here: the user-facing flow for connecting an account, audit logging of gateway
+  approvals, key rotation tooling, and any specific integration.
 
 ## Related
 

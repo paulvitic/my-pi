@@ -64,14 +64,14 @@
 ## 10. Rework: Pi's MCP client and one approval hook (design D0-D5)
 
 - [x] 10.0 Spike: Pi MCP over HTTP carries a per-session bearer header, and one `tool_call` hook can hold and block MCP tools (`tests/pi-mcp-hook-spike.test.ts`).
-- [ ] 10.1 Remove the gateway's own HTTP proxy, MCP stdio server and core (`index.ts`, `stdio.ts`, `core.ts`, the `http-service` backend in the registry and router) and the tests that only covered them. Keep tests for what remains.
-- [ ] 10.2 Config and extras: extend the config with `services:` (`name`, `url`, `credentialType`, `timeoutMs`, `readOnlyTools`, per-tool `approval`); implement `createGatewayExtras()` returning per-conversation `{ extensionFactories, mcpServers, toolPatterns }` (in-process tools registered as `gateway__<tool>`; services as Pi MCP servers with the owner's bearer header, left out with a console reason when the credential is missing). Add `sessionExtras` to `AgentOptions` (replacing `extensionFactories`/`extraToolPatterns`) and wire it in `index.ts`.
-- [ ] 10.3 Remote services through Pi: allowlist `mcp__<service>__*`, request timeout from `timeoutMs` (default 30 s). Test against the mock backend: tool reachable, bearer header sent, backend down gives an error result and the conversation continues, recovery.
-- [ ] 10.4 Approval as one `tool_call` hook: gate in-process tools by declared classification and remote tools unless listed in `readOnlyTools`; reject, timeout and cancel block the call with a plain reason; no approval channel blocks it. Move description rendering with it. Tests for approve, reject, timeout, cancel, read-only, fail-closed.
-- [ ] 10.5 Credential context for in-process tools stays (`createContextFor`); update its tests (no HTTP header path).
-- [ ] 10.6 Update the integration tests (flag off identical, flag on, bad key, config re-read per conversation, invalid config, unreachable service warning).
-- [ ] 10.7 End to end with the scripted model and the mock backend through `services:` (approved read-only call, backend stopped, recovery); update the dev mock config.
-- [ ] 10.8 Update ADR 008, the architecture section and the runbook for the simpler design (including the owner-known-at-start limitation); append to the vault log.
+- [x] 10.1 Remove the gateway's own HTTP proxy, MCP stdio server and core (`index.ts`, `stdio.ts`, `core.ts`, the `http-service` backend in the registry and router) and the tests that only covered them. Keep tests for what remains.
+- [x] 10.2 Config and extras: extend the config with `services:` (`name`, `url`, `credentialType`, `timeoutMs`, `readOnlyTools`, per-tool `approval`); implement `createGatewayExtras()` returning per-conversation `{ extensionFactories, mcpServers, toolPatterns }` (in-process tools registered as `gateway__<tool>`; services as Pi MCP servers with the owner's bearer header, left out with a console reason when the credential is missing). Add `sessionExtras` to `AgentOptions` (replacing `extensionFactories`/`extraToolPatterns`) and wire it in `index.ts`.
+- [x] 10.3 Remote services through Pi: allowlist `mcp__<service>__*`, request timeout from `timeoutMs` (default 30 s). Test against the mock backend: tool reachable, bearer header sent, backend down gives an error result and the conversation continues, recovery.
+- [x] 10.4 Approval as one `tool_call` hook: gate in-process tools by declared classification and remote tools unless listed in `readOnlyTools`; reject, timeout and cancel block the call with a plain reason; no approval channel blocks it. Move description rendering with it. Tests for approve, reject, timeout, cancel, read-only, fail-closed.
+- [x] 10.5 Credential context for in-process tools stays (`createContextFor`); update its tests (no HTTP header path).
+- [x] 10.6 Update the integration tests (flag off identical, flag on, bad key, config re-read per conversation, invalid config, unreachable service warning).
+- [x] 10.7 End to end with the scripted model and the mock backend through `services:` (approved read-only call, backend stopped, recovery); update the dev mock config.
+- [x] 10.8 Update ADR 008, the architecture section and the runbook for the simpler design (including the owner-known-at-start limitation); append to the vault log.
 
 ## Workflow follow-up
 

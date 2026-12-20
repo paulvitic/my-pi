@@ -1,26 +1,39 @@
-# Tools gateway registry (openspec change: define-agent-tools-gateway).
+# Agent tools registry (openspec change: define-agent-tools-gateway).
 #
-# Every tool the agent can reach through the gateway is declared here. The gateway reads this
-# file at startup and refuses to start when an entry is invalid. Restart to apply changes.
+# Read when a conversation starts (start a new chat to pick up a change). An invalid entry
+# stops all of these tools from loading in that conversation and is printed on the console.
+# There is no gateway process or proxy: in-process tools are registered with Pi, and remote
+# services are reached by Pi's own MCP client.
 #
-# Each entry under `tools`:
-#   name             unique tool name, lower_snake_case
+# tools:  in-process tools, run by this service
+#   name             unique, lower_snake_case; the agent sees `gateway__<name>`
 #   description      what the tool does, written for the model
-#   inputSchema      JSON Schema (type: object) for the tool's arguments
-#   classification   read-only | mutation-gated  (mutation-gated needs the user's approval)
-#   backend          one of:
-#                      { type: in-process,  handler: "<path relative to this file>#<export>" }
-#                      { type: http-service, url: "http://host:port/mcp", timeoutMs: 30000 }
-#   credentialType   optional: google_oauth | github_pat. The gateway injects the current
-#                    user's credential; the agent never supplies it.
-#   approval         optional, mutation-gated tools only:
-#                      { description: "Create branch {branch}", hint: "Cannot be undone", timeoutMs: 300000 }
-#                    `{param}` is replaced by that argument; the user sees it in the chat page.
+#   inputSchema      JSON Schema (type: object) for the arguments
+#   classification   read-only | mutation-gated  (mutation-gated asks the owner in the chat page first)
+#   handler          "<file relative to this config>#<export>"; async (params, context) => string | { text }
+#   credentialType   optional: google_oauth | github_pat; the owner's credential arrives in context.credentials
+#   approval         optional, mutation-gated only: { description: "Create {branch}", hint: "...", timeoutMs: 300000 }
 #
-# Example:
-#   - name: knowledge_vault_query
-#     description: Search the knowledge vault.
-#     inputSchema: { type: object, properties: { query: { type: string } }, required: [query] }
-#     classification: read-only
-#     backend: { type: in-process, handler: ./modules/knowledge-vault.ts#queryVault }
+# services:  remote MCP servers (Streamable HTTP); the agent sees `mcp__<name>__<tool>`
+#   name             unique, lower_snake_case
+#   url              http(s) endpoint of the MCP server
+#   timeoutMs        request timeout (default 30000)
+#   credentialType   optional: the owner's credential is sent as `Authorization: Bearer ...`.
+#                    The owner must be known when the conversation starts, else the service is left out.
+#   readOnlyTools    tools that need no approval. EVERY OTHER tool of the service asks first.
+#   approvals        optional per-tool wording: { create_branch: { description: "Create {branch}" } }
+#
+# Examples:
+#   tools:
+#     - name: knowledge_vault_query
+#       description: Search the knowledge vault.
+#       inputSchema: { type: object, properties: { query: { type: string } }, required: [query] }
+#       classification: read-only
+#       handler: ./src/tools-gateway/modules/knowledge-vault.ts#queryVault
+#   services:
+#     - name: github
+#       url: http://127.0.0.1:3002/mcp
+#       credentialType: github_pat
+#       readOnlyTools: [search_code]
 tools: []
+services: []

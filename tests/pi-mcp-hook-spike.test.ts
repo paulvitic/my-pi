@@ -26,9 +26,11 @@ async function run(hook?: (pi: any) => void) {
   writeFileSync(join(piDir, 'models.json'), JSON.stringify({ providers: { test: { baseUrl: model.baseUrl, api: 'openai-completions', apiKey: 'none', models: [{ id: 'm', name: 'm', contextWindow: 8192, maxTokens: 1024 }] } } }));
   const options: AgentOptions = {
     cwd: mkTmp('sp-c-'), stateDir: mkTmp('sp-s-'), piDir, systemPrompt: SYSTEM_PROMPT, toolsTimeoutMs: 50,
-    mcpServers: [{ name: 'remote', url: mock.url, headers: { Authorization: 'Bearer per-session-token' } }],
-    extraToolPatterns: ['mcp__remote__*'],
-    ...(hook ? { extensionFactories: [hook] } : {}),
+    sessionExtras: async () => ({
+      mcpServers: [{ name: 'remote', url: mock.url, headers: { Authorization: 'Bearer per-session-token' } }],
+      toolPatterns: ['mcp__remote__*'],
+      ...(hook ? { extensionFactories: [hook] } : {}),
+    }),
   };
   const make = await createSessionFactory(options, sdk);
   const session = await make();

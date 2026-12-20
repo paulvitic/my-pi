@@ -91,6 +91,18 @@ documentation:
       the recorded decision stays labelled supplementary. Never fill a docs/ gap at
       archive time with plausible detail merely to make a page look complete.
 
+  # Archive-time check that the default agent's self-knowledge is still true.
+  agent_definition_sync:
+    when: archive
+    instruction: |
+      At archive time, judge whether the completed change added, removed or altered
+      user-facing functionality (features users can see or use, or tools available to the
+      agent). If so, review services/agent-session/src/default-agent-definition.ts and
+      update the appAwareness and capabilityMap sections (and trajectory, if a planned
+      direction shipped) so they stay accurate and free of internal details.
+      Report the outcome in the archive summary: "agent definition updated" or
+      "no agent definition update needed" with a one-line reason.
+
 # Per-artifact rules
 rules:
   proposal:
@@ -115,6 +127,9 @@ operations:
       - Confirm the change branch is merged to main before archiving.
       - Archive on main only via a pull request, since main is protected.
       - Summarize the archive outcome before finishing.
+
+      # --- Agent definition sync (see documentation.agent_definition_sync) ---
+      - Run the agent_definition_sync check and report its outcome in the archive summary.
 
       # --- Vault sync gate (see documentation.vault_sync) ---
       - Before moving the change folder, run the vault sync check described in

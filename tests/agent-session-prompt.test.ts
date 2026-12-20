@@ -34,3 +34,26 @@ test('prompt: says plainly when the extension is not connected', () => {
 test('prompt: contains no machine paths, addresses or secrets', () => {
   assert.doesNotMatch(SYSTEM_PROMPT, /\/home\/|\/Users\/|localhost|127\.0\.0\.1|\d+\.\d+\.\d+\.\d+|api[_ -]?key/i);
 });
+
+test('prompt: app awareness mentions browser and everyday tasks', () => {
+  has(/about this app/i);
+  has(/web browser/i);
+  has(/everyday tasks/i);
+});
+
+test('prompt: capability map lists the browser tools', () => {
+  has(/open a page/i);
+  has(/read a page/i);
+  has(/propose submitting a form/i);
+});
+
+test('prompt: trajectory is aspirational, not a promise', () => {
+  has(/being developed toward/i);
+  has(/not available (today|yet)/i);
+  assert.doesNotMatch(SYSTEM_PROMPT, /I will be able to/i);
+});
+
+test('prompt: development phase mentions beta or UAT', () => {
+  has(/beta|user acceptance testing/i);
+  has(/feedback/i);
+});

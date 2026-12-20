@@ -42,6 +42,7 @@ Managed by the `okf-knowledge` skill (`.pi/skills/okf-knowledge/SKILL.md`), stri
 
 - Links are bundle-relative absolute paths starting with `/`, rooted at this vault (`docs/`).
 - Every concept page carries frontmatter; `type` is required.
+- Shell code blocks hold only commands, never `#` comments (they break copy-and-paste); explain in the text around them.
 - Provenance matters: claims trace to OpenSpec artifacts, capability specs, or shipped code.
   Sections marked *supplementary* are agent-added analysis, not recorded decisions.
 - The pi llm-wiki extension does **not** manage this vault. See `openspec/config.yaml`

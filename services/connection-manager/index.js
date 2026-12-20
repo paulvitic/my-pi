@@ -15,6 +15,12 @@ class ControlServer {
     this.port = options.port || PORT;
     this.pairingCode = options.pairingCode || options.pairingToken || randomBytes(4).toString('hex');
     this.wss = new WebSocketServer({ host: HOST, port: this.port });
+    // Without a listener an 'error' (such as the port being in use) is thrown as an unhandled event.
+    // Entry points pass `onListenError` to report it plainly; embedders that do not keep the throw.
+    this.wss.on('error', (err) => {
+      if (options.onListenError) options.onListenError(err, this.port);
+      else throw err;
+    });
     this.connectedClients = new Map(); // ws -> { paired: boolean, token: string|null, isAlive: boolean, pongTimer: Timeout|null }
     this.pendingCommands = new Map(); // commandId -> { resolve, reject, timeout }
     this.pendingProposals = new Map(); // proposalId -> { name, params, description, resolve, reject, timeout }
@@ -453,11 +459,29 @@ class ControlServer {
   }
 }
 
-export { ControlServer };
+/**
+ * One plain line for a failed listen, or null when the error is something else. The port being
+ * in use is by far the most common cause: another instance (a standalone one, or the one a
+ * running agent session started) is already listening.
+ */
+function describeListenError(err, port) {
+  if (err && err.code === 'EADDRINUSE') {
+    return `Cannot start: port ${port} is already in use. Another browser-control or connection-manager process is probably running. Stop it, or choose another port with PORT=<number>.`;
+  }
+  return null;
+}
+
+/** For entry points: report a listen failure in one line and exit with status 1. */
+function exitOnListenError(err, port) {
+  console.error(describeListenError(err, port) ?? `Cannot start: ${err && err.message ? err.message : err}`);
+  process.exit(1);
+}
+
+export { ControlServer, describeListenError, exitOnListenError };
 
 // Start server if run directly
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const server = new ControlServer();
+  const server = new ControlServer({ port: Number(process.env.PORT) || undefined, onListenError: exitOnListenError });
   console.log(`Control server listening on ws://${HOST}:${server.port}`);
   console.log(`Pairing code: ${server.pairingCode}`);
   

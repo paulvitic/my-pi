@@ -57,3 +57,11 @@ test('prompt: development phase mentions beta or UAT', () => {
   has(/beta|user acceptance testing/i);
   has(/feedback/i);
 });
+
+test('prompt: the unavailable note says plainly that the browser cannot be used and not to pretend', async () => {
+  const { BROWSER_TOOLS_UNAVAILABLE_NOTE: note } = await import('../services/agent-session/src/system-prompt.ts');
+  assert.match(note, /browser tools are not available/i);
+  assert.match(note, /cannot use their browser/i);
+  assert.match(note, /do not pretend/i);
+  assert.doesNotMatch(SYSTEM_PROMPT, /browser tools are not available in this conversation/i, 'the base prompt carries no unavailability statement');
+});

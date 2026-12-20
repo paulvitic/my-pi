@@ -25,6 +25,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { PostgresDatabaseAdapter } from '@my-pi/identity';
+import { createServer as createNetServer } from 'node:net';
 import { AgentConfigError, MCP_SERVER_NAME, createSessionFactory, type AgentOptions, type McpServerDefinition, type StdioMcpServerDefinition } from './agent.ts';
 import { createAuthRoutes } from './auth-routes.ts';
 import { ApprovalBroker } from './tools-gateway/approval-broker.ts';
@@ -33,7 +34,7 @@ import { createGatewayExtras } from './tools-gateway/gateway-extension.ts';
 import { watchPairingCode } from './pairing-watch.ts';
 import { startServer, type AuditEntry, type RunningServer } from './server.ts';
 import { SessionHost } from './session-host.ts';
-import { SYSTEM_PROMPT } from './system-prompt.ts';
+import { BROWSER_TOOLS_UNAVAILABLE_NOTE, SYSTEM_PROMPT } from './system-prompt.ts';
 import type { SessionFactory } from './types.ts';
 
 export const DEFAULT_PORT = 8787;
@@ -152,6 +153,16 @@ export interface RunningService {
 export const BROWSER_CONTROL_ENTRY = join(import.meta.dirname, '..', '..', 'connection-manager', 'mcp-stdio.js');
 
 /** The browser-control server as the agent's MCP client starts it (design D3). */
+/** True when something already listens on this loopback port (a diagnostic probe, never a decision). */
+export function portInUse(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const probe = createNetServer();
+    probe.once('error', (err: NodeJS.ErrnoException) => resolve(err.code === 'EADDRINUSE'));
+    probe.once('listening', () => probe.close(() => resolve(false)));
+    probe.listen(port, '127.0.0.1');
+  });
+}
+
 export function browserControlServer(config: ServiceConfig): StdioMcpServerDefinition {
   return {
     name: MCP_SERVER_NAME,
@@ -248,6 +259,14 @@ export async function startService(config: ServiceConfig, deps: StartDeps = {}):
       stateDir: config.stateDir,
       systemPrompt: SYSTEM_PROMPT,
       mcpServers,
+      toolsUnavailableNote: BROWSER_TOOLS_UNAVAILABLE_NOTE,
+      preflight: async (server) => {
+        if (server.name !== MCP_SERVER_NAME || !(await portInUse(config.browserControlPort))) return undefined;
+        return {
+          operator: `Browser tools not started: port ${config.browserControlPort} is already in use. Another browser-control or connection-manager process (for example a standalone \`pnpm dev:server\`, or a Pi session using the browser tools) is probably running. Stop it, or set BROWSER_CONTROL_PORT to another port, then start a new chat.`,
+          user: 'The browser tools are not available right now because another browser-control program is already running on this computer. Close it, then start a new chat. I can still chat in the meantime.',
+        };
+      },
       ...(gateway ? { sessionExtras: gateway } : {}),
       ...(deps.toolsTimeoutMs !== undefined ? { toolsTimeoutMs: deps.toolsTimeoutMs } : {}),
       onToolsUnavailable: (message) => log(`Warning: ${message}`),

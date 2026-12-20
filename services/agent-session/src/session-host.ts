@@ -5,7 +5,7 @@
  * It depends only on `AgentSessionLike`/`SessionFactory`, so it is tested with a fake session.
  */
 
-import type { AgentSessionLike, HistoryEntry, RawSessionEvent, ServiceEvent, SessionFactory } from './types.ts';
+import type { AgentSessionLike, HistoryEntry, RawSessionEvent, ServiceEvent, SessionFactory, ToolsStatus } from './types.ts';
 
 export type HostState = 'idle' | 'running';
 export type SendResult = { readonly ok: true } | { readonly ok: false; readonly reason: 'busy' | 'empty' };
@@ -89,6 +89,7 @@ export class SessionHost {
   ownerUserId: string | undefined;
   /** Disposal of earlier sessions still in progress; a new session waits for it (helper processes hold ports). */
   private disposing: Promise<unknown> = Promise.resolve();
+  private currentToolsStatus: ToolsStatus | undefined;
 
   constructor(factory: SessionFactory, options: HostOptions = {}) {
     this.factory = factory;
@@ -105,6 +106,11 @@ export class SessionHost {
         this.onStartError(err);
       },
     );
+  }
+
+  /** Whether the browser tools are available in the current conversation, once its session exists. */
+  toolsStatus(): ToolsStatus | undefined {
+    return this.currentToolsStatus;
   }
 
   get state(): HostState {
@@ -158,7 +164,7 @@ export class SessionHost {
     try {
       const session = await this.ensureSession();
       // A degraded session (e.g. no browser tools) still works; say so once per conversation.
-      if (session.warning && !this.warned) {
+      if (session.warning && !session.toolsStatus && !this.warned) {
         this.warned = true;
         this.emit({ type: 'error', message: session.warning });
       }
@@ -194,7 +200,13 @@ export class SessionHost {
       return this.createSession();
     }
     this.session = session;
+    this.currentToolsStatus = session.toolsStatus;
     this.unsubscribe = session.subscribe((event) => this.onRaw(event));
+    // Tell the page now, before any message, whether the browser tools came up.
+    if (session.toolsStatus) {
+      const { available, message } = session.toolsStatus;
+      this.emit({ type: 'tools-status', available, ...(message !== undefined ? { message } : {}) });
+    }
     return session;
   }
 
@@ -272,6 +284,7 @@ export class SessionHost {
     this.unsubscribe = undefined;
     const session = this.session;
     this.session = undefined;
+    this.currentToolsStatus = undefined;
     if (!session) return;
     let released: Promise<unknown>;
     try {

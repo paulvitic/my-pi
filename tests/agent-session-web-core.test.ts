@@ -131,3 +131,12 @@ test('SSE parser: CRLF, unknown events, malformed JSON and mismatched types are 
   assert.deepEqual(p.push('event: run-start\ndata: {"type":"run-end","aborted":true}\n\n'), []);
   assert.deepEqual(p.push(frame({ type: 'run-start' })), [{ type: 'run-start' }]);
 });
+
+
+test('tools-status: unavailable sets a notice (with a default sentence), available clears it, and reset keeps it', () => {
+  const down = reduce(initialState(), { type: 'tools-status', available: false, message: 'Browser in use.' });
+  assert.equal(down.toolsNotice, 'Browser in use.');
+  assert.match(reduce(initialState(), { type: 'tools-status', available: false }).toolsNotice ?? '', /not available right now/);
+  assert.equal(reduce(down, { type: 'reset' }).toolsNotice, 'Browser in use.');
+  assert.equal(reduce(down, { type: 'tools-status', available: true }).toolsNotice, null);
+});

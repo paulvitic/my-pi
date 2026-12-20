@@ -20,7 +20,7 @@ import type { AddressInfo } from 'node:net';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { InvalidTokenError, type UserContext } from '@my-pi/identity';
-import type { HistoryEntry, ServiceEvent } from './types.ts';
+import type { HistoryEntry, ServiceEvent, ToolsStatus } from './types.ts';
 import type { ResetResult, SendResult, StopResult } from './session-host.ts';
 import type { ApprovalBroker, ApprovalEvent } from './tools-gateway/approval-broker.ts';
 import { authorizeRequest, sendUnauthorized, type AuthOptions } from './auth-middleware.ts';
@@ -35,6 +35,8 @@ export interface ChatHost {
   history(): HistoryEntry[];
   /** Owner of the current conversation when identity is enabled. */
   readonly ownerUserId?: string | undefined;
+  /** Whether the browser tools are available in the current conversation, once its session exists. */
+  toolsStatus?(): ToolsStatus | undefined;
 }
 
 export interface ServerOptions {
@@ -254,6 +256,9 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
       };
       const offHost = host.subscribe(send);
+      // A page that connects after the conversation started still learns whether the browser tools are up.
+      const status = host.toolsStatus?.();
+      if (status) send({ type: 'tools-status', available: status.available, ...(status.message !== undefined ? { message: status.message } : {}) });
       // Proposals still waiting are shown to a page that connects late.
       const offApprovals = options.approvals
         ? (() => {

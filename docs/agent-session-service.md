@@ -3,7 +3,7 @@ type: Runbook
 title: "Agent Session Service"
 tags: [my-pi]
 status: stable
-generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T16:52:20Z }
+generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T18:02:01Z }
 sources:
   - id: service
     resource: ../services/agent-session/src/index.ts
@@ -26,9 +26,10 @@ local-only. Written in TypeScript ([ADR 004](/decisions/004-typescript-as-projec
 ## Running it
 
 ```bash
-pnpm start:agent          # builds the page, then starts the service
-# Chat page: http://127.0.0.1:8787
+pnpm start:agent
 ```
+
+This builds the page, then starts the service. The chat page is at http://127.0.0.1:8787.
 
 The console states the model in use and then prints an extension pairing code (the browser tools
 start with the service, and again after "New chat"):
@@ -168,11 +169,28 @@ and ask again to see the graceful error; restart it and the next call works.
 
 ## Checks
 
+All tests (none needs a model):
+
 ```bash
-pnpm test                 # all tests; none needs a model
-pnpm typecheck            # TypeScript check of service, page and tests
-AGENT_SESSION_LIVE=1 pnpm smoke:agent                  # one real prompt to the configured model
-AGENT_SESSION_LIVE=1 SMOKE_BROWSER=1 pnpm smoke:agent  # ... with the browser tools
+pnpm test
+```
+
+Type check of the service, page and tests:
+
+```bash
+pnpm typecheck
+```
+
+One real prompt to the configured model:
+
+```bash
+AGENT_SESSION_LIVE=1 pnpm smoke:agent
+```
+
+The same with the browser tools:
+
+```bash
+AGENT_SESSION_LIVE=1 SMOKE_BROWSER=1 pnpm smoke:agent
 ```
 
 ## Related

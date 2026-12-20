@@ -144,11 +144,14 @@ test('if the browser-control server cannot start, the service says so and plain 
   const events: string[] = [];
   svc.host.subscribe((ev) => events.push(ev.type === 'error' ? `error:${ev.message}` : ev.type));
   try {
-    // The operator is told at startup, before anyone sends a message.
-    await until(() => lines.some((l) => l.startsWith('Warning:') && /Browser tools did not become available/.test(l)), 10_000);
+    // The operator is told at startup, before anyone sends a message, and the message names the port.
+    await until(() => lines.some((l) => l.startsWith('Warning:') && new RegExp(`port ${e.config.browserControlPort} is already in use`).test(l)), 10_000);
+    assert.deepEqual(svc.host.toolsStatus()?.available, false);
+    assert.match(svc.host.toolsStatus()?.message ?? '', /another browser-control program is already running/);
+    // A page that connects now learns it at once (no message needed).
     assert.equal((await postJson(svc.url, '/api/messages', { message: 'hello' })).status, 202);
     await svc.host.whenIdle();
-    assert.ok(events.some((x) => x.startsWith('error:The browser tools could not be started')), events.join('\n'));
+    assert.ok(!events.some((x) => x.startsWith('error:The browser tools')), 'no duplicate error on the first message: the status already said it');
     // The conversation itself ran (the unreachable fake model produced its own, separate, error).
     assert.ok(events.includes('run-start') && events.includes('run-end'));
     assert.equal(svc.host.state, 'idle');

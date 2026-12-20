@@ -23,7 +23,7 @@ console.log = console.error;
 console.info = console.error;
 
 const { StdioServerTransport } = await import('@modelcontextprotocol/sdk/server/stdio.js');
-const { ControlServer } = await import('./index.js');
+const { ControlServer, exitOnListenError } = await import('./index.js');
 const { createMcpServer } = await import('./mcp-server.js');
 
 const fs = await import('node:fs');
@@ -31,7 +31,7 @@ const os = await import('node:os');
 const path = await import('node:path');
 
 const port = Number(process.env.PORT) || 8765;
-const controlServer = new ControlServer({ port });
+const controlServer = new ControlServer({ port, onListenError: exitOnListenError });
 const mcp = createMcpServer(controlServer);
 
 console.error(`[browser-control] WebSocket listening on ws://127.0.0.1:${port}`);

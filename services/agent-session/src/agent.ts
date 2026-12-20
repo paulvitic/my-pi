@@ -14,7 +14,7 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { AgentSessionLike, SessionFactory } from './types.ts';
+import type { ToolsStatus, AgentSessionLike, SessionFactory } from './types.ts';
 
 export const MCP_SERVER_NAME = 'browser-control';
 /**
@@ -77,6 +77,14 @@ export interface AgentOptions {
    * Used by the tools gateway; a failure here leaves the conversation without the extras.
    */
   readonly sessionExtras?: () => Promise<SessionExtras>;
+  /**
+   * Checked for each MCP server before it is started in a conversation. Returning a reason means the
+   * server is not started (for example its port is taken): the conversation runs without it, at once,
+   * and the reason is reported to the operator (`operator`) and the user (`user`).
+   */
+  readonly preflight?: (server: McpServerDefinition) => Promise<{ readonly operator: string; readonly user: string } | undefined>;
+  /** Added to the agent's instructions for a conversation whose browser tools are not available. */
+  readonly toolsUnavailableNote?: string;
   /** Called when the configured MCP tools did not become available (console reporting). */
   readonly onToolsUnavailable?: (message: string) => void;
 }
@@ -239,7 +247,22 @@ export async function createSessionFactory(options: AgentOptions, sdk?: AgentSdk
         options.onToolsUnavailable?.(`Could not prepare the extra tools for this conversation: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
-    const servers = [...(options.mcpServers ?? []), ...(extras.mcpServers ?? [])].map(toServer);
+    // Browser tools: decide before starting anything whether the server can start at all.
+    let preflightFailure: { operator: string; user: string } | undefined;
+    const browserServers: McpServerDefinition[] = [];
+    for (const server of options.mcpServers ?? []) {
+      const reason = options.preflight ? await options.preflight(server) : undefined;
+      if (reason) preflightFailure = reason;
+      else browserServers.push(server);
+    }
+    const servers = [...browserServers, ...(extras.mcpServers ?? [])].map(toServer);
+    /** Read by the session's own extension when a run starts: the note is added only when tools are down. */
+    const state = { toolsDown: false };
+    const toolsNote = options.toolsUnavailableNote;
+    const noteExtension = (pi: { on(event: 'before_agent_start', h: (e: { systemPrompt: string }) => unknown): void }): void => {
+      pi.on('before_agent_start', (event) => (state.toolsDown && toolsNote ? { systemPrompt: `${event.systemPrompt}\n\n${toolsNote}` } : undefined));
+    };
+
     // Nothing is read from the host's saved settings except the default model (resolved above).
     const settingsManager = api.SettingsManager.inMemory({});
     const resourceLoader = new api.DefaultResourceLoader({
@@ -253,7 +276,7 @@ export async function createSessionFactory(options: AgentOptions, sdk?: AgentSdk
       noThemes: true,
       systemPrompt: options.systemPrompt,
       // The user's mcp.json is never read: the configuration is supplied inline.
-      extensionFactories: [api.createMcpExtension({ loadConfig: () => ({ servers, errors: [] }) }), ...(extras.extensionFactories ?? [])],
+      extensionFactories: [api.createMcpExtension({ loadConfig: () => ({ servers, errors: [] }) }), noteExtension, ...(extras.extensionFactories ?? [])],
     });
     await resourceLoader.reload();
 
@@ -272,13 +295,26 @@ export async function createSessionFactory(options: AgentOptions, sdk?: AgentSdk
     await session.bindExtensions({});
 
     let warning: string | undefined;
+    let toolsStatus: ToolsStatus | undefined;
     if ((options.mcpServers ?? []).length > 0) {
-      const ok = await waitForTools(session, options.toolsTimeoutMs ?? 10_000);
-      if (!ok) {
-        warning = TOOLS_UNAVAILABLE_WARNING;
-        options.onToolsUnavailable?.(
-          'Browser tools did not become available (the browser-control server may have failed to start, for example because its port is in use). Plain conversation still works.',
-        );
+      if (preflightFailure) {
+        // Known up front (for example the port is taken): no waiting, say why.
+        state.toolsDown = true;
+        warning = preflightFailure.user;
+        toolsStatus = { available: false, message: preflightFailure.user };
+        options.onToolsUnavailable?.(preflightFailure.operator);
+      } else {
+        const ok = await waitForTools(session, options.toolsTimeoutMs ?? 10_000);
+        if (ok) {
+          toolsStatus = { available: true };
+        } else {
+          state.toolsDown = true;
+          warning = TOOLS_UNAVAILABLE_WARNING;
+          toolsStatus = { available: false, message: TOOLS_UNAVAILABLE_WARNING };
+          options.onToolsUnavailable?.(
+            'Browser tools did not become available (the browser-control server may have failed to start). Plain conversation still works.',
+          );
+        }
       }
     }
 
@@ -300,6 +336,7 @@ export async function createSessionFactory(options: AgentOptions, sdk?: AgentSdk
         session.dispose();
       },
       ...(warning ? { warning } : {}),
+      ...(toolsStatus ? { toolsStatus } : {}),
     };
     return adapter;
   };

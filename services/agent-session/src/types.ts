@@ -9,6 +9,13 @@
 /** A listener receives raw SDK session events; the host narrows what it needs. */
 export type RawSessionEvent = { readonly type: string } & Readonly<Record<string, unknown>>;
 
+/** Whether the browser tools came up for a conversation, and, if not, why in plain words. */
+export interface ToolsStatus {
+  readonly available: boolean;
+  /** For the user: shown on the chat page when `available` is false. */
+  readonly message?: string;
+}
+
 export interface AgentSessionLike {
   /** Resolves when the run finishes (including automatic retries). */
   prompt(text: string): Promise<void>;
@@ -21,6 +28,8 @@ export interface AgentSessionLike {
   dispose(): void | Promise<void>;
   /** Set when the session works but is degraded (for example the browser tools did not start). */
   readonly warning?: string;
+  /** Set when browser tools are configured: whether they started. Absent when there are none. */
+  readonly toolsStatus?: ToolsStatus;
 }
 
 /** Creates a fresh session, i.e. a fresh conversation. */
@@ -34,6 +43,8 @@ export type ServiceEvent =
   | { readonly type: 'tool-end'; readonly id: string; readonly name: string; readonly ok: boolean }
   | { readonly type: 'run-end'; readonly aborted: boolean }
   | { readonly type: 'error'; readonly message: string }
+  /** Whether the browser tools are available in the current conversation (sent when it starts). */
+  | { readonly type: 'tools-status'; readonly available: boolean; readonly message?: string }
   /** A gateway tool is waiting for the user to approve or reject an action (design D5). */
   | { readonly type: 'approval-request'; readonly id: string; readonly tool: string; readonly description: string; readonly hint?: string; readonly timeoutMs: number }
   | { readonly type: 'approval-resolved'; readonly id: string; readonly outcome: 'approved' | 'rejected' | 'timeout' | 'cancelled' };

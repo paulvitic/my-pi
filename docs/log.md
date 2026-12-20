@@ -2,6 +2,14 @@
 
 ## 2026-12-20
 
+* **Update**: [Troubleshooting](/troubleshooting.md) gained "The assistant says it cannot use my browser" (a second
+  browser-control process holds port 8765, so the agent session service's own server cannot start) and the port-in-use
+  message is now one plain line. [Quick Start](/quick-start.md) warns not to run a standalone connection manager next to the
+  agent session service. From `surface-browser-tools-availability`.
+* **Update**: Simplified [Quick Start](/quick-start.md): a "Which process do I need?" table up front (the chat service starts
+  its own browser-control server, so `pnpm dev:server` is only for testing the extension alone), three short cases, trimmed
+  reference tables. Removed `#` comments from all shell code blocks across the vault (they break copy-and-paste) and moved
+  the explanations into the text; added that rule to the [index](/index.md) conventions.
 * **Update**: Archive-time sync for `define-agent-tools-gateway` (vault_sync gate). [ADR 008](/decisions/008-agent-tools-gateway.md)
   moved from draft to stable (built, archived; not yet human-verified; real-model run still pending). Its other pages were
   already updated with the change. Also checked `define-default-agent-foundations`: no vault update needed.

@@ -41,3 +41,9 @@ export function composeSystemPrompt(definition: DefaultAgentDefinition): string 
 }
 
 export const SYSTEM_PROMPT = composeSystemPrompt(DEFAULT_AGENT_DEFINITION);
+
+/**
+ * Added to the instructions of a conversation whose browser tools did not start (the agent is
+ * otherwise told it has them). Kept out of SYSTEM_PROMPT because it holds only for that conversation.
+ */
+export const BROWSER_TOOLS_UNAVAILABLE_NOTE = `Right now: the browser tools are not available in this conversation. You cannot open or read pages or change anything in the user's browser, whatever the list above says. If the user asks for something in their browser, say plainly that you cannot use their browser at the moment, and offer what you can do in this chat instead. Do not describe what is on a web page, and do not pretend to have looked.`;

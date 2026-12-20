@@ -35,4 +35,4 @@
 ## 7. Docs and verification
 
 - [x] 7.1 Update `docs/agent-session-service.md`, `docs/architecture.md` (2b), ADR 006 and ADR 008 notes, and ADR 007 (record the refuse-instead-of-queue deviation) through the okf-knowledge skill. Product documentation states that only one user can use the local model at a time.
-- [ ] 7.2 `pnpm typecheck` and `pnpm test`. Manual check with two signed-in users: separate conversations, private streams, one holds the browser tools, the second is told the local model is busy.
+- [x] 7.2 `pnpm typecheck` and `pnpm test`. Manual check with two signed-in users: separate conversations, private streams, one holds the browser tools, the second is told the local model is busy.

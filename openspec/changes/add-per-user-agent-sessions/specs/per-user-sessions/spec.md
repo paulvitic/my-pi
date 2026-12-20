@@ -71,12 +71,28 @@ Because the local inference server cannot run sessions in parallel, the service 
 - **THEN** B is refused until A's run ends
 
 #### Scenario: Release on stop or failure
-- **WHEN** the holder stops the run or it fails
+- **WHEN** the holder stops the run, it fails, or it is stopped for taking too long
 - **THEN** the model is released
 
 #### Scenario: Other actions are unaffected
 - **WHEN** another user holds the model
 - **THEN** a user can still read their history, open the event stream, reset their conversation, and use tools that do not call the model
+
+### Requirement: A run that takes too long is stopped
+
+The service SHALL stop any run that exceeds a maximum run time (default 20 minutes, configurable), as if the user had stopped it. Stopping SHALL release the local model, leave the conversation usable, and tell the user plainly that the run took too long.
+
+#### Scenario: Stuck run is stopped
+- **WHEN** a run is still active after the maximum run time
+- **THEN** it is aborted, the model is released, and the user is told it took too long
+
+#### Scenario: Others can proceed afterwards
+- **WHEN** a stuck run was stopped while it held the local model
+- **THEN** another user's next message can start a run
+
+#### Scenario: Conversation still usable
+- **WHEN** a run was stopped for taking too long
+- **THEN** the same user can send a new message in the same conversation
 
 ### Requirement: Browser tools serve one session at a time
 

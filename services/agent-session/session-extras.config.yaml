@@ -2,11 +2,11 @@
 #
 # Read when a conversation starts (start a new chat to pick up a change). An invalid entry
 # stops all of these tools from loading in that conversation and is printed on the console.
-# There is no gateway process or proxy: in-process tools are registered with Pi, and remote
+# There is no separate process or proxy: in-process tools are registered with Pi, and remote
 # services are reached by Pi's own MCP client.
 #
 # tools:  in-process tools, run by this service
-#   name             unique, lower_snake_case; the agent sees `gateway__<name>`
+#   name             unique, lower_snake_case; the agent sees `local__<name>`
 #   description      what the tool does, written for the model
 #   inputSchema      JSON Schema (type: object) for the arguments
 #   classification   read-only | mutation-gated  (mutation-gated asks the owner in the chat page first)
@@ -29,7 +29,7 @@
 #       description: Search the knowledge vault.
 #       inputSchema: { type: object, properties: { query: { type: string } }, required: [query] }
 #       classification: read-only
-#       handler: ./src/tools-gateway/modules/knowledge-vault.ts#queryVault
+#       handler: ./src/session-extras/modules/knowledge-vault.ts#queryVault
 #   services:
 #     - name: github
 #       url: http://127.0.0.1:3002/mcp

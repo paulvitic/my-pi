@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 import {
   CredentialKeyError, decryptValue, encryptValue, parseEncryptionKey, PostgresCredentialStore,
-} from '../services/agent-session/src/tools-gateway/credential-store.ts';
+} from '../services/agent-session/src/session-extras/credential-store.ts';
 
 const key = randomBytes(32);
 

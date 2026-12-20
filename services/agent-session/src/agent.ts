@@ -14,7 +14,7 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ApprovalBroker } from './tools-gateway/approval-broker.ts';
+import { ApprovalBroker } from './session-extras/approval-broker.ts';
 import type { ToolsStatus, AgentSessionLike, SessionContext } from './types.ts';
 
 export const MCP_SERVER_NAME = 'browser-control';
@@ -75,7 +75,7 @@ export interface AgentOptions {
   /**
    * Extras for each conversation's session, resolved when that session is built: inline extensions
    * (Pi runs them for that conversation), more MCP servers, and tool-name patterns for the allowlist.
-   * Used by the tools gateway; a failure here leaves the conversation without the extras.
+   * Used by the session extras; a failure here leaves the conversation without the extras.
    */
   readonly sessionExtras?: (ctx: SessionContext) => Promise<SessionExtras>;
   /**

@@ -260,7 +260,7 @@ test('a dropped event stream reconnects and catches up from history', async () =
   ui.stop();
 });
 
-test('a gateway proposal shows as a card; Approve posts the decision; resolving removes the card', async () => {
+test('a session-extras proposal shows as a card; Approve posts the decision; resolving removes the card', async () => {
   const { svc, ui, q, doc } = await open();
   svc.emit({ type: 'approval-request', id: 'p1', tool: 'github_create_branch', description: 'Create branch "<b>x</b>"', hint: 'Cannot be undone', timeoutMs: 1000 });
   await tick();

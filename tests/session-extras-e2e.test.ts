@@ -19,8 +19,8 @@ const mockPort = mock.port;
 const piDir = mkTmp('e2e-pi-');
 writeFileSync(join(piDir, 'models.json'), JSON.stringify({ providers: { test: { baseUrl: model.baseUrl, api: 'openai-completions', apiKey: 'none', models: [{ id: 'm', name: 'm', contextWindow: 8192, maxTokens: 1024 }] } } }));
 writeFileSync(join(piDir, 'settings.json'), JSON.stringify({ defaultProvider: 'test', defaultModel: 'm' }));
-const echoModule = join(import.meta.dirname, '..', 'services', 'agent-session', 'src', 'tools-gateway', 'modules', 'echo-tool.ts');
-const cfg = join(mkTmp('e2e-cfg-'), 'gateway.yaml');
+const echoModule = join(import.meta.dirname, '..', 'services', 'agent-session', 'src', 'session-extras', 'modules', 'echo-tool.ts');
+const cfg = join(mkTmp('e2e-cfg-'), 'session-extras.yaml');
 const url = `http://127.0.0.1:${mockPort}/mcp`;
 writeFileSync(cfg, `tools:
   - name: echo
@@ -46,7 +46,7 @@ services:
 
 const lines: string[] = [];
 const svc = await startService(
-  { port: 0, browserControlPort: 1, stateDir: mkTmp('e2e-state-'), piDir, toolsGatewayEnabled: true, toolsGatewayConfig: cfg },
+  { port: 0, browserControlPort: 1, stateDir: mkTmp('e2e-state-'), piDir, sessionExtrasEnabled: true, sessionExtrasConfig: cfg },
   { mcpServers: [], staticDir: mkTmp('e2e-static-'), log: (l) => lines.push(l) },
 );
 after(async () => { await svc.close(); await mock.close(); await model.close(); });
@@ -96,8 +96,8 @@ test('e2e: a read-only remote tool runs through Pi\'s MCP client with no approva
   assert.equal(toolEnd(events)?.['ok'], true);
   assert.equal(proposals.length, 0);
   assert.match(reply, new RegExp(MOCK_RESULTS[0]!));
-  // The gateway loads when the session is built, at the first message, and the log says what it loaded.
-  assert.ok(lines.some((l) => /Tools gateway: 4 tool\(s\) available: gateway__echo, gateway__make_thing, mcp__mock__\*, mcp__gated__\*/.test(l)), lines.join('\n'));
+  // Session extras load when the session is built, at the first message, and the log says what it loaded.
+  assert.ok(lines.some((l) => /Session extras: 4 tool\(s\) available: local__echo, local__make_thing, mcp__mock__\*, mcp__gated__\*/.test(l)), lines.join('\n'));
 });
 
 test('e2e: an unlisted remote tool asks first; approved it runs, rejected it never reaches the backend', async () => {
@@ -116,16 +116,16 @@ test('e2e: an unlisted remote tool asks first; approved it runs, rejected it nev
 });
 
 test('e2e: a mutation-gated in-process tool shows its wording and runs only after approval', async () => {
-  const { proposals, reply } = await chat('Please use gateway__make_thing', 'approve');
+  const { proposals, reply } = await chat('Please use local__make_thing', 'approve');
   assert.equal(proposals[0]?.['description'], 'Make cup');
   assert.equal(proposals[0]?.['hint'], 'Cannot be undone');
   assert.match(reply, /echoed/);
-  const rejected = await chat('Please use gateway__make_thing', 'reject');
+  const rejected = await chat('Please use local__make_thing', 'reject');
   assert.match(rejected.reply, /rejected this action/);
 });
 
 test('e2e: a read-only in-process tool runs with no approval', async () => {
-  const { proposals, reply } = await chat('Please use gateway__echo');
+  const { proposals, reply } = await chat('Please use local__echo');
   assert.equal(proposals.length, 0);
   assert.match(reply, /echoed/);
 });

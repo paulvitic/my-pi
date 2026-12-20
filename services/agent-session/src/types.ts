@@ -6,7 +6,7 @@
  * test) works against these interfaces, so no model or network is needed.
  */
 
-import type { ApprovalBroker } from './tools-gateway/approval-broker.ts';
+import type { ApprovalBroker } from './session-extras/approval-broker.ts';
 
 /** A listener receives raw SDK session events; the host narrows what it needs. */
 export type RawSessionEvent = { readonly type: string } & Readonly<Record<string, unknown>>;
@@ -54,7 +54,7 @@ export type ServiceEvent =
   | { readonly type: 'error'; readonly message: string }
   /** Whether the browser tools are available in the current conversation (sent when it starts). */
   | { readonly type: 'tools-status'; readonly available: boolean; readonly message?: string }
-  /** A gateway tool is waiting for the user to approve or reject an action (design D5). */
+  /** A session-extras tool is waiting for the user to approve or reject an action (design D5). */
   | { readonly type: 'approval-request'; readonly id: string; readonly tool: string; readonly description: string; readonly hint?: string; readonly timeoutMs: number }
   | { readonly type: 'approval-resolved'; readonly id: string; readonly outcome: 'approved' | 'rejected' | 'timeout' | 'cancelled' };
 

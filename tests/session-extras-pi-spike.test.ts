@@ -1,7 +1,7 @@
 /**
  * Spike for design D1/D4 (task 1.5), kept as a regression test: real Pi SDK, no model call.
  * Confirms that an inline extension can register tools from a plain JSON Schema, that a
- * `gateway__*` allowlist pattern admits them (and nothing else), and that `execute` can wait.
+ * `local__*` allowlist pattern admits them (and nothing else), and that `execute` can wait.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,7 +19,7 @@ interface PiLike { registerTool(def: Def & { label: string }): void }
 
 const schema = { type: 'object', properties: { message: { type: 'string' } }, required: ['message'] };
 
-test('spike: inline extension tools from JSON Schema pass a gateway__* allowlist and execute can wait', async () => {
+test('spike: inline extension tools from JSON Schema pass a local__* allowlist and execute can wait', async () => {
   const api = await loadSdk() as unknown as Record<string, any>;
   const stateDir = mkTmp('spike-state-');
   const cwd = mkTmp('spike-cwd-');
@@ -29,9 +29,9 @@ test('spike: inline extension tools from JSON Schema pass a gateway__* allowlist
   });
   const model = runtime.getModel('test', 'm');
   const settingsManager = api['SettingsManager'].inMemory({});
-  const gatewayExtension = (pi: PiLike): void => {
+  const extrasExtension = (pi: PiLike): void => {
     pi.registerTool({
-      name: 'gateway__echo', label: 'echo', description: 'Echo a message', parameters: schema,
+      name: 'local__echo', label: 'echo', description: 'Echo a message', parameters: schema,
       async execute(_id, params) {
         await new Promise((r) => setTimeout(r, 1500)); // e.g. waiting for the user's approval
         return { content: [{ type: 'text', text: `echo:${String(params['message'])}` }] };
@@ -42,19 +42,19 @@ test('spike: inline extension tools from JSON Schema pass a gateway__* allowlist
   const resourceLoader = new api['DefaultResourceLoader']({
     cwd, agentDir: stateDir, settingsManager,
     noExtensions: true, noSkills: true, noPromptTemplates: true, noContextFiles: true, noThemes: true,
-    systemPrompt: 'test', extensionFactories: [gatewayExtension],
+    systemPrompt: 'test', extensionFactories: [extrasExtension],
   });
   await resourceLoader.reload();
   const { session } = await api['createAgentSession']({
     cwd, agentDir: stateDir, modelRuntime: runtime, model, resourceLoader, settingsManager,
-    sessionManager: api['SessionManager'].inMemory(cwd), tools: ['gateway__*'],
+    sessionManager: api['SessionManager'].inMemory(cwd), tools: ['local__*'],
   });
   try {
     await session.bindExtensions({});
-    // (b) the allowlist pattern admits gateway__ tools and nothing else
-    assert.deepEqual(session.getActiveToolNames().sort(), ['gateway__echo']);
+    // (b) the allowlist pattern admits local__ tools and nothing else
+    assert.deepEqual(session.getActiveToolNames().sort(), ['local__echo']);
     // (a) the plain JSON Schema reaches the tool declaration the model sees
-    const def = session.getToolDefinition('gateway__echo') as Def;
+    const def = session.getToolDefinition('local__echo') as Def;
     assert.deepEqual(def.parameters, schema);
     // (c) execute may take a while
     const started = Date.now();

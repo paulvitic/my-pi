@@ -1,5 +1,5 @@
 /**
- * Minimal MCP server over Streamable HTTP for gateway tests. One read-only tool, `mock_search`,
+ * Minimal MCP server over Streamable HTTP for session-extras tests. One read-only tool, `mock_search`,
  * returns canned results. Stateless: a fresh server and transport per request.
  */
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ApprovalBroker, type ApprovalEvent } from '../services/agent-session/src/tools-gateway/approval-broker.ts';
+import { ApprovalBroker, type ApprovalEvent } from '../services/agent-session/src/session-extras/approval-broker.ts';
 
 const spec = { tool: 'github_create_branch', description: 'Create branch x' };
 

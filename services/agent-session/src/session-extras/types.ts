@@ -1,5 +1,5 @@
 /**
- * Types for the agent tools gateway (see openspec change define-agent-tools-gateway).
+ * Types for the agent session extras (see openspec change define-agent-tools-gateway).
  *
  * Two kinds of tool, one set of rules: in-process tools (a handler function run by the service)
  * and remote services (MCP servers reached by Pi's own MCP client). Both are classified read-only
@@ -26,7 +26,7 @@ export interface ApprovalMetadata {
 /** Default time the user has to decide on a proposal. */
 export const DEFAULT_APPROVAL_TIMEOUT_MS = 5 * 60_000;
 
-/** An in-process tool as declared in the gateway configuration. */
+/** An in-process tool as declared in the session-extras configuration. */
 export interface ToolRegistration {
   readonly name: string;
   readonly description: string;
@@ -35,7 +35,7 @@ export interface ToolRegistration {
   readonly classification: ToolClassification;
   /** `<file>#<export>`, relative to the config file; an async function (params, context) => string | { text }. */
   readonly handler: string;
-  /** Credential the gateway injects for the current user; never supplied by the agent. */
+  /** Credential session extras inject for the current user; never supplied by the agent. */
   readonly credentialType?: CredentialType;
   /** Presentation and timeout of the approval request. Only for `mutation-gated` tools. */
   readonly approval?: ApprovalMetadata;
@@ -58,11 +58,11 @@ export interface ServiceRegistration {
 
 export const DEFAULT_SERVICE_TIMEOUT_MS = 30_000;
 
-/** Who a tool call is for and what the gateway resolved on their behalf. */
+/** Who a tool call is for and what session extras resolved on their behalf. */
 export interface ToolContext {
-  /** The authenticated user of the session, or null when identity is off. Set by the gateway, never by the agent. */
+  /** The authenticated user of the session, or null when identity is off. Set by session extras, never by the agent. */
   readonly userId: string | null;
-  /** Credentials the gateway resolved for this user, by type. Present only for the tool's `credentialType`. */
+  /** Credentials session extras resolved for this user, by type. Present only for the tool's `credentialType`. */
   readonly credentials: Readonly<Partial<Record<CredentialType, string>>>;
 }
 
@@ -74,7 +74,7 @@ export type ToolHandlerResult = string | { readonly text: string; readonly [key:
  *  - `params` are the agent's arguments, validated only against the tool's inputSchema by the caller;
  *    handlers must still treat them as untrusted input.
  *  - `context` carries the user and credentials; handlers never read identity from `params`.
- *  - Return a string, or an object with `text`. Throw to report a failure: the gateway turns it into
+ *  - Return a string, or an object with `text`. Throw to report a failure: session extras turn it into
  *    an error result for the agent and never crashes.
  */
 export type ToolHandler = (params: Record<string, unknown>, context: ToolContext) => Promise<ToolHandlerResult>;

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ApprovalBroker } from '../services/agent-session/src/tools-gateway/approval-broker.ts';
-import { createApprovalHook, renderApprovalDescription, type GateInfo } from '../services/agent-session/src/tools-gateway/approval-hook.ts';
+import { ApprovalBroker } from '../services/agent-session/src/session-extras/approval-broker.ts';
+import { createApprovalHook, renderApprovalDescription, type GateInfo } from '../services/agent-session/src/session-extras/approval-hook.ts';
 
 const gate = (info: GateInfo | undefined) => (name: string): GateInfo | undefined => (name === 'gated_tool' ? info : undefined);
 const gatedInfo: GateInfo = { label: 'make_branch', approval: { description: 'Create branch {branch}', hint: 'Cannot be undone', timeoutMs: 200 } };

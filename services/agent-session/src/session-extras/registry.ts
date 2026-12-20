@@ -5,10 +5,10 @@ import {
   CREDENTIAL_TYPES, type ApprovalMetadata, type CredentialType, type ServiceRegistration, type ToolClassification, type ToolRegistration,
 } from './types.ts';
 
-/** In-process tools the gateway serves, by name. */
+/** In-process tools, by name. */
 export type ToolRegistry = ReadonlyMap<string, ToolRegistration>;
 
-export interface GatewayConfig {
+export interface SessionExtrasConfig {
   readonly tools: ToolRegistry;
   readonly services: readonly ServiceRegistration[];
 }
@@ -123,7 +123,7 @@ function parseService(raw: unknown, index: number): ServiceRegistration {
 }
 
 /** Validates parsed YAML. `baseDir` resolves handler paths. Both lists are optional. */
-export function buildGatewayConfig(doc: unknown, baseDir: string): GatewayConfig {
+export function buildSessionExtrasConfig(doc: unknown, baseDir: string): SessionExtrasConfig {
   if (!isObj(doc)) throw new RegistryConfigError('config must be a mapping with "tools" and/or "services" lists');
   const toolsRaw = doc['tools'] ?? [];
   const servicesRaw = doc['services'] ?? [];
@@ -146,24 +146,24 @@ export function buildGatewayConfig(doc: unknown, baseDir: string): GatewayConfig
 
 /** The in-process tools of a parsed config (convenience for tests and small callers). */
 export function buildRegistry(doc: unknown, baseDir: string): ToolRegistry {
-  return buildGatewayConfig(doc, baseDir).tools;
+  return buildSessionExtrasConfig(doc, baseDir).tools;
 }
 
 /** Reads and validates a config file. Throws RegistryConfigError on any problem. */
-export function loadGatewayConfig(configPath: string): GatewayConfig {
+export function loadSessionExtrasConfig(configPath: string): SessionExtrasConfig {
   let text: string;
   try {
     text = readFileSync(configPath, 'utf8');
   } catch (err) {
-    throw new RegistryConfigError(`cannot read gateway config ${configPath}: ${(err as Error).message}`);
+    throw new RegistryConfigError(`cannot read session-extras config ${configPath}: ${(err as Error).message}`);
   }
   let doc: unknown;
   try {
     doc = parse(text);
   } catch (err) {
-    throw new RegistryConfigError(`gateway config ${configPath} is not valid YAML: ${(err as Error).message}`);
+    throw new RegistryConfigError(`session-extras config ${configPath} is not valid YAML: ${(err as Error).message}`);
   }
-  return buildGatewayConfig(doc, dirname(resolve(configPath)));
+  return buildSessionExtrasConfig(doc, dirname(resolve(configPath)));
 }
 
 /**

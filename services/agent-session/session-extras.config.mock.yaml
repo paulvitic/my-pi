@@ -1,6 +1,6 @@
 # Development only: points the agent at the mock MCP backend for a manual end-to-end check.
 #   node tests/helpers/run-mock-mcp-server.ts 3901
-#   ENABLE_TOOLS_GATEWAY=true TOOLS_GATEWAY_CONFIG=services/agent-session/tools-gateway.config.mock.yaml pnpm start:agent
+#   ENABLE_SESSION_EXTRAS=true SESSION_EXTRAS_CONFIG=services/agent-session/session-extras.config.mock.yaml pnpm start:agent
 # Then ask the assistant to search for something; it should use mcp__mock__mock_search.
 services:
   - name: mock

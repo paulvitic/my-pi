@@ -5,7 +5,7 @@
  * It depends only on `AgentSessionLike`/`SessionFactory`, so it is tested with a fake session.
  */
 
-import { ApprovalBroker, type ApprovalEvent, type DecideResult, type Proposal } from './tools-gateway/approval-broker.ts';
+import { ApprovalBroker, type ApprovalEvent, type DecideResult, type Proposal } from './session-extras/approval-broker.ts';
 import { InferenceGate, type GateHolder, type GateLease } from './inference-gate.ts';
 import type { AgentSessionLike, HistoryEntry, RawSessionEvent, ServiceEvent, SessionFactory, ToolsStatus } from './types.ts';
 

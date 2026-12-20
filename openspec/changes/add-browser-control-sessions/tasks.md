@@ -22,7 +22,7 @@
 ## 4. Service surface
 
 - [ ] 4.1 Session HTTP API (create, status, close) with the shared secret, loopback only.
-- [ ] 4.2 MCP over Streamable HTTP at `/mcp` with the session token; the same tools; refused without a valid token. Tests with the mock client used for the gateway work.
+- [ ] 4.2 MCP over Streamable HTTP at `/mcp` with the session token; the same tools; refused without a valid token. Tests with the mock client used for the session-extras work.
 
 ## 5. Extension
 

@@ -5,12 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import pg from 'pg';
-import { createContextFor } from '../services/agent-session/src/tools-gateway/context.ts';
-import { PostgresCredentialStore, type CredentialStore } from '../services/agent-session/src/tools-gateway/credential-store.ts';
-import { createGatewayExtras } from '../services/agent-session/src/tools-gateway/gateway-extension.ts';
-import { buildRegistry } from '../services/agent-session/src/tools-gateway/registry.ts';
-import { ToolRunner } from '../services/agent-session/src/tools-gateway/runner.ts';
-import type { CredentialType } from '../services/agent-session/src/tools-gateway/types.ts';
+import { createContextFor } from '../services/agent-session/src/session-extras/context.ts';
+import { PostgresCredentialStore, type CredentialStore } from '../services/agent-session/src/session-extras/credential-store.ts';
+import { createSessionExtras } from '../services/agent-session/src/session-extras/session-extras.ts';
+import { buildRegistry } from '../services/agent-session/src/session-extras/registry.ts';
+import { ToolRunner } from '../services/agent-session/src/session-extras/runner.ts';
+import type { CredentialType } from '../services/agent-session/src/session-extras/types.ts';
 
 const base = join(import.meta.dirname, '..', 'services', 'agent-session');
 const memStore = (data: Record<string, string>): CredentialStore => ({
@@ -20,7 +20,7 @@ const memStore = (data: Record<string, string>): CredentialStore => ({
 });
 
 // An in-process tool that reports which credential it was handed.
-const tool = { name: 'whoami', description: 'd', inputSchema: { type: 'object' }, classification: 'read-only', credentialType: 'github_pat', handler: './src/tools-gateway/modules/echo-tool.ts#echo' };
+const tool = { name: 'whoami', description: 'd', inputSchema: { type: 'object' }, classification: 'read-only', credentialType: 'github_pat', handler: './src/session-extras/modules/echo-tool.ts#echo' };
 const dir = mkdtempSync(join(tmpdir(), 'ctx-'));
 writeFileSync(join(dir, 'cred.ts'), `export async function cred(_p: unknown, c: { userId: string | null; credentials: Record<string, string> }): Promise<string> { return JSON.stringify({ userId: c.userId, token: c.credentials['github_pat'] }); }\n`);
 const credTool = { ...tool, handler: `${join(dir, 'cred.ts')}#cred` };
@@ -60,7 +60,7 @@ const svcConfig = cfgFile(`services:
 
 test('service credentials: the owner\'s credential becomes the service\'s bearer header; a service with none needs no header', async () => {
   const warnings: string[] = [];
-  const extras = await createGatewayExtras({ configPath: svcConfig, getUserId: () => 'A', credentials: memStore({ 'A:github_pat': 'pat-A' }), onWarning: (m) => warnings.push(m), probe: async () => true })();
+  const extras = await createSessionExtras({ configPath: svcConfig, getUserId: () => 'A', credentials: memStore({ 'A:github_pat': 'pat-A' }), onWarning: (m) => warnings.push(m), probe: async () => true })();
   const servers = extras.mcpServers ?? [];
   const github = servers.find((s) => s.name === 'github');
   assert.ok(github && 'url' in github);
@@ -76,7 +76,7 @@ test('service credentials: the owner\'s credential becomes the service\'s bearer
 test('service credentials: unknown owner or a credential not connected leaves the service out and says why', async () => {
   for (const [userId, store, why] of [[null, memStore({}), /no user is signed in/], ['B', memStore({ 'A:github_pat': 'x' }), /has not connected/]] as const) {
     const warnings: string[] = [];
-    const extras = await createGatewayExtras({ configPath: svcConfig, getUserId: () => userId, credentials: store, onWarning: (m) => warnings.push(m), probe: async () => true })();
+    const extras = await createSessionExtras({ configPath: svcConfig, getUserId: () => userId, credentials: store, onWarning: (m) => warnings.push(m), probe: async () => true })();
     assert.deepEqual((extras.mcpServers ?? []).map((s) => s.name), ['public_docs']);
     assert.ok(warnings.some((w) => why.test(w) && /left out/.test(w)), warnings.join('\n'));
   }
@@ -91,7 +91,7 @@ test('credentials: with the real encrypted store, user B cannot use user A\'s cr
     await store.storeCredential(ids[0]!, 'github_pat', 'real-pat-A');
     assert.deepEqual(JSON.parse((await runnerFor(ids[0]!, store).call('whoami', {})).text), { userId: ids[0], token: 'real-pat-A' });
     assert.equal((await runnerFor(ids[1]!, store).call('whoami', {})).isError, true);
-    const extras = await createGatewayExtras({ configPath: svcConfig, getUserId: () => ids[1]!, credentials: store, probe: async () => true })();
+    const extras = await createSessionExtras({ configPath: svcConfig, getUserId: () => ids[1]!, credentials: store, probe: async () => true })();
     assert.deepEqual((extras.mcpServers ?? []).map((s) => s.name), ['public_docs']);
   } finally {
     await pool.query('DELETE FROM users WHERE id = ANY($1)', [ids]);

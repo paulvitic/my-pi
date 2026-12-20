@@ -14,13 +14,13 @@
  *   IDENTITY_ENABLED          "true" enables passkey authentication (default: off); requires DATABASE_URL
  *   DATABASE_URL              Postgres connection string for identity persistence (required when enabled)
  *   MAX_RUN_MS                a run longer than this is stopped (default 1200000 = 20 minutes)
- *   ENABLE_TOOLS_GATEWAY      "true" adds the tools gateway tools (`gateway__*`) to the agent (default: off)
- *   TOOLS_GATEWAY_CONFIG      gateway tool registry file (default: tools-gateway.config.yaml next to this service)
+ *   ENABLE_SESSION_EXTRAS     "true" adds the session extras tools (`local__*`) to the agent (default: off)
+ *   SESSION_EXTRAS_CONFIG     session-extras registry file (default: session-extras.config.yaml next to this service)
  *   CREDENTIAL_ENCRYPTION_KEY 32-byte key (base64 or hex) for stored per-user tool credentials; needs identity
  *   IDENTITY_ORIGIN           Origin WebAuthn verifies against (default http://localhost:<port>; override for non-loopback)
  */
 
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,8 +29,8 @@ import { PostgresDatabaseAdapter } from '@my-pi/identity';
 import { createServer as createNetServer } from 'node:net';
 import { AgentConfigError, MCP_SERVER_NAME, createSessionFactory, type AgentOptions, type McpServerDefinition, type StdioMcpServerDefinition } from './agent.ts';
 import { createAuthRoutes } from './auth-routes.ts';
-import { CredentialKeyError, parseEncryptionKey, PostgresCredentialStore, type CredentialStore } from './tools-gateway/credential-store.ts';
-import { createGatewayExtras } from './tools-gateway/gateway-extension.ts';
+import { CredentialKeyError, parseEncryptionKey, PostgresCredentialStore, type CredentialStore } from './session-extras/credential-store.ts';
+import { createSessionExtras } from './session-extras/session-extras.ts';
 import { watchPairingCode } from './pairing-watch.ts';
 import { startServer, type AuditEntry, type RunningServer } from './server.ts';
 import { SessionRegistry } from './session-registry.ts';
@@ -40,8 +40,19 @@ import type { SessionContext, SessionFactory } from './types.ts';
 
 export const DEFAULT_PORT = 8787;
 export const DEFAULT_BROWSER_CONTROL_PORT = 8765;
-/** Default gateway tool registry. */
-export const DEFAULT_TOOLS_GATEWAY_CONFIG = join(import.meta.dirname, '..', 'tools-gateway.config.yaml');
+/** Default session-extras registry. */
+export const DEFAULT_SESSION_EXTRAS_CONFIG = join(import.meta.dirname, '..', 'session-extras.config.yaml');
+/** Pre-rename default file name, still honoured for one release when the new file is absent. */
+export const DEPRECATED_TOOLS_GATEWAY_CONFIG = join(import.meta.dirname, '..', 'tools-gateway.config.yaml');
+
+/** The configured path, else the default; falls back to the deprecated file name when only that exists. */
+export function resolveSessionExtrasConfigPath(configured: string | undefined, exists: (p: string) => boolean = existsSync): { path: string; warning?: string } {
+  if (configured) return { path: configured };
+  if (!exists(DEFAULT_SESSION_EXTRAS_CONFIG) && exists(DEPRECATED_TOOLS_GATEWAY_CONFIG)) {
+    return { path: DEPRECATED_TOOLS_GATEWAY_CONFIG, warning: 'tools-gateway.config.yaml is deprecated; rename it to session-extras.config.yaml.' };
+  }
+  return { path: DEFAULT_SESSION_EXTRAS_CONFIG };
+}
 /** Where the compiled chat page lives (see the `build` script). */
 export const DEFAULT_STATIC_DIR = join(import.meta.dirname, '..', 'dist', 'web');
 
@@ -58,13 +69,15 @@ export interface ServiceConfig {
   readonly databaseUrl?: string;
   /** Origin WebAuthn verifies against (default http://localhost:<port>). */
   readonly identityOrigin?: string;
-  /** ENABLE_TOOLS_GATEWAY — register the gateway's tools in every conversation (default off). */
-  readonly toolsGatewayEnabled?: boolean;
+  /** ENABLE_SESSION_EXTRAS — register session extras in every conversation (default off). */
+  readonly sessionExtrasEnabled?: boolean;
   /** MAX_RUN_MS — a run longer than this is stopped (default 20 minutes). */
   readonly maxRunMs?: number;
-  /** Path of the gateway tool registry (default: tools-gateway.config.yaml next to this service). */
-  readonly toolsGatewayConfig?: string;
-  /** CREDENTIAL_ENCRYPTION_KEY, as given (validated at startup when the gateway and identity are on). */
+  /** Path of the session-extras registry (default: session-extras.config.yaml next to this service). */
+  readonly sessionExtrasConfig?: string;
+  /** Notices about deprecated setting names that were honoured; logged at startup. */
+  readonly deprecations?: readonly string[];
+  /** CREDENTIAL_ENCRYPTION_KEY, as given (validated at startup when session extras and identity are on). */
   readonly credentialEncryptionKey?: string;
 }
 
@@ -110,7 +123,16 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>, ho
   const identityEnabled = parseBool('IDENTITY_ENABLED', env['IDENTITY_ENABLED']);
   const databaseUrl = env['DATABASE_URL'] ?? '';
   const identityOrigin = env['IDENTITY_ORIGIN'];
-  const toolsGatewayEnabled = parseBool('ENABLE_TOOLS_GATEWAY', env['ENABLE_TOOLS_GATEWAY']);
+  // Deprecated names (one release): the new name wins when both are set.
+  const deprecations: string[] = [];
+  const renamed = (current: string, old: string): string | undefined => {
+    if (env[current] !== undefined && env[current] !== '') return env[current];
+    if (env[old] === undefined || env[old] === '') return undefined;
+    deprecations.push(`${old} is deprecated; use ${current}.`);
+    return env[old];
+  };
+  const sessionExtrasEnabled = parseBool('ENABLE_SESSION_EXTRAS', renamed('ENABLE_SESSION_EXTRAS', 'ENABLE_TOOLS_GATEWAY'));
+  const sessionExtrasConfig = renamed('SESSION_EXTRAS_CONFIG', 'TOOLS_GATEWAY_CONFIG');
   const maxRunMs = env['MAX_RUN_MS'] ? parsePositiveMs('MAX_RUN_MS', env['MAX_RUN_MS']) : undefined;
   return {
     port,
@@ -120,9 +142,10 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>, ho
     ...(piDir ? { piDir } : {}),
     ...(identityEnabled ? { identityEnabled, databaseUrl } : {}),
     ...(identityOrigin !== undefined && identityOrigin !== '' ? { identityOrigin } : {}),
-    ...(toolsGatewayEnabled ? { toolsGatewayEnabled } : {}),
+    ...(sessionExtrasEnabled ? { sessionExtrasEnabled } : {}),
     ...(maxRunMs !== undefined ? { maxRunMs } : {}),
-    ...(env['TOOLS_GATEWAY_CONFIG'] ? { toolsGatewayConfig: env['TOOLS_GATEWAY_CONFIG'] } : {}),
+    ...(sessionExtrasConfig ? { sessionExtrasConfig } : {}),
+    ...(deprecations.length > 0 ? { deprecations } : {}),
     ...(env['CREDENTIAL_ENCRYPTION_KEY'] ? { credentialEncryptionKey: env['CREDENTIAL_ENCRYPTION_KEY'] } : {}),
   };
 }
@@ -258,9 +281,12 @@ export async function startService(config: ServiceConfig, deps: StartDeps = {}):
 
   const mcpServers = deps.mcpServers ?? [browserControlServer(config)];
 
-  // Tools gateway (off unless ENABLE_TOOLS_GATEWAY=true): session extras per conversation.
+  // Session extras (off unless ENABLE_SESSION_EXTRAS=true): built per conversation.
+  for (const note of config.deprecations ?? []) log(`Warning: ${note}`);
+  const extrasConfig = resolveSessionExtrasConfigPath(config.sessionExtrasConfig);
+  if (config.sessionExtrasEnabled && extrasConfig.warning) log(`Warning: ${extrasConfig.warning}`);
   let credentials: CredentialStore | undefined;
-  if (config.toolsGatewayEnabled && identity && config.credentialEncryptionKey) {
+  if (config.sessionExtrasEnabled && identity && config.credentialEncryptionKey) {
     try {
       credentials = new PostgresCredentialStore(identity.pool, parseEncryptionKey(config.credentialEncryptionKey));
     } catch (err) {
@@ -269,17 +295,17 @@ export async function startService(config: ServiceConfig, deps: StartDeps = {}):
       throw err instanceof CredentialKeyError ? new ConfigError(err.message) : err;
     }
   }
-  const gateway = config.toolsGatewayEnabled
+  const extras = config.sessionExtrasEnabled
     ? (ctx: SessionContext) =>
-        createGatewayExtras({
-          configPath: config.toolsGatewayConfig ?? DEFAULT_TOOLS_GATEWAY_CONFIG,
+        createSessionExtras({
+          configPath: extrasConfig.path,
           // The conversation's own owner and approval channel: each user's session is built for them.
           getUserId: () => ctx.userId,
           approvals: ctx.approvals,
           ...(credentials ? { credentials } : {}),
-          onLoaded: (names) => log(names.length > 0 ? `Tools gateway: ${names.length} tool(s) available: ${names.join(', ')}` : 'Tools gateway: enabled, no tools are configured.'),
+          onLoaded: (names) => log(names.length > 0 ? `Session extras: ${names.length} tool(s) available: ${names.join(', ')}` : 'Session extras: enabled, no tools are configured.'),
           onWarning: (message) => log(`Warning: ${message}`),
-          onError: (message) => log(`Warning: ${message}. The gateway tools are not available in this conversation.`),
+          onError: (message) => log(`Warning: ${message}. The extra tools are not available in this conversation.`),
         })()
     : undefined;
 
@@ -292,7 +318,7 @@ export async function startService(config: ServiceConfig, deps: StartDeps = {}):
       mcpServers,
       toolsUnavailableNote: BROWSER_TOOLS_UNAVAILABLE_NOTE,
       preflight: browserControlPreflight(config),
-      ...(gateway ? { sessionExtras: gateway } : {}),
+      ...(extras ? { sessionExtras: extras } : {}),
       ...(deps.toolsTimeoutMs !== undefined ? { toolsTimeoutMs: deps.toolsTimeoutMs } : {}),
       onToolsUnavailable: (message) => log(`Warning: ${message}`),
       ...(config.model ? { model: config.model } : {}),
@@ -334,7 +360,7 @@ export async function startService(config: ServiceConfig, deps: StartDeps = {}):
   }
   const modelName = (factory as { modelName?: string }).modelName;
   if (modelName) log(`Model: ${modelName}`);
-  if (config.toolsGatewayEnabled && !credentials) log('Tools gateway: no credential store (needs identity and CREDENTIAL_ENCRYPTION_KEY); tools that need a credential will report it missing.');
+  if (config.sessionExtrasEnabled && !credentials) log('Session extras: no credential store (needs identity and CREDENTIAL_ENCRYPTION_KEY); tools that need a credential will report it missing.');
   if (identity) log('Identity: enabled (passkey login required for protected endpoints)');
   log(`Chat page: ${server.url}`);
   log(`State directory: ${config.stateDir}`);

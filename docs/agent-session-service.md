@@ -64,8 +64,8 @@ Environment variables, all optional:
 | `AGENT_SESSION_MODEL` | Pi's default model | `provider/model-id` to use instead |
 | `AGENT_SESSION_STATE_DIR` | `$XDG_STATE_HOME` or `~/.local/state`, under `my-pi/agent-session` | The service's own credentials and caches |
 | `AGENT_SESSION_PI_DIR` | Pi's agent directory | Read only, for model definitions and the default model |
-| `ENABLE_TOOLS_GATEWAY` | off | `true` registers the [tools gateway](#tools-gateway) tools in every conversation |
-| `TOOLS_GATEWAY_CONFIG` | `tools-gateway.config.yaml` next to the service | The gateway's tool registry |
+| `ENABLE_SESSION_EXTRAS` | off | `true` registers the [session extras](#session-extras) tools in every conversation (old name `ENABLE_TOOLS_GATEWAY` still works, with a warning, for one release) |
+| `SESSION_EXTRAS_CONFIG` | `session-extras.config.yaml` next to the service | The session-extras registry (old name `TOOLS_GATEWAY_CONFIG` and file `tools-gateway.config.yaml` still work, with a warning, for one release) |
 | `CREDENTIAL_ENCRYPTION_KEY` | unset | 32-byte key (base64 or hex) for stored per-user tool credentials; needs identity on |
 | `MAX_RUN_MS` | 1200000 (20 minutes) | A run longer than this is stopped, as if the user pressed stop, and the model is released |
 
@@ -103,12 +103,12 @@ browser tools are reported unavailable and plain conversation still works; set
   way once that exists, [ADR 007](/decisions/007-inference-routing-provider-keys-and-privacy.md).)
 - Beyond that there is no queue for the model, no provider keys, no TLS and no remote access. Those belong to later work.
 
-## Tools gateway
+## Session extras
 
-<a id="tools-gateway"></a>Optional, off by default. With `ENABLE_TOOLS_GATEWAY=true` the agent also gets the tools listed in
-`services/agent-session/tools-gateway.config.yaml`. The registry ships empty. There is no gateway process: in-process tools
-are registered with Pi (`gateway__<tool>`), and remote services are reached by Pi's own MCP client
-(`mcp__<service>__<tool>`). Design: [ADR 008](/decisions/008-agent-tools-gateway.md).
+<a id="session-extras"></a>Optional, off by default. With `ENABLE_SESSION_EXTRAS=true` the agent also gets the tools listed in
+`services/agent-session/session-extras.config.yaml`. The registry ships empty. There is no gateway or other process of its own: in-process tools
+are registered with Pi (`local__<tool>`), and remote services are reached by Pi's own MCP client
+(`mcp__<service>__<tool>`). Design: [ADR 009](/decisions/009-session-extras.md).
 
 **Register an in-process tool.** Add an entry under `tools:` (the file's header comment documents every field):
 
@@ -118,7 +118,7 @@ tools:
     description: Search the knowledge vault.
     inputSchema: { type: object, properties: { query: { type: string } }, required: [query] }
     classification: read-only            # or mutation-gated (asks the user first)
-    handler: ./src/tools-gateway/modules/knowledge-vault.ts#queryVault
+    handler: ./src/session-extras/modules/knowledge-vault.ts#queryVault
 ```
 
 A handler is `async (params, context) => string | { text }`; `context.userId` and `context.credentials` come from the
@@ -137,7 +137,7 @@ services:
 
 A service that is down does not stop anything: the agent gets an error for that call, and the console warns when a
 conversation starts. Start a **new chat** to pick up any config change; the file is read when a conversation starts. An
-invalid entry stops all gateway tools from loading in that conversation and is printed on the console; chat and browser
+invalid entry stops all session-extras tools from loading in that conversation and is printed on the console; chat and browser
 tools still work.
 
 **Approvals.** A mutation-gated tool, in-process or remote, shows an approve/reject card in the chat page and runs only
@@ -161,7 +161,7 @@ silently re-encrypted.
 
 ```bash
 node tests/helpers/run-mock-mcp-server.ts 3901
-ENABLE_TOOLS_GATEWAY=true TOOLS_GATEWAY_CONFIG=services/agent-session/tools-gateway.config.mock.yaml pnpm start:agent
+ENABLE_SESSION_EXTRAS=true SESSION_EXTRAS_CONFIG=services/agent-session/session-extras.config.mock.yaml pnpm start:agent
 ```
 
 Ask the assistant to search for something: it calls `mcp__mock__mock_search` and quotes the canned results. Stop the mock
@@ -177,7 +177,7 @@ and ask again to see the graceful error; restart it and the next call works.
 | Agent says "You have not connected your ... account yet" | No stored credential for that user and type (in-process tool) |
 | Agent says a tool is unavailable / timed out | The remote service is down or slow; check its URL and `timeoutMs` |
 | A read-only-looking remote tool keeps asking for approval | It is not listed in the service's `readOnlyTools` |
-| Approval card never appears | Gateway not enabled, or the page is not signed in as the conversation's owner |
+| Approval card never appears | Session extras not enabled, or the page is not signed in as the conversation's owner |
 
 ## Checks
 
@@ -210,4 +210,4 @@ AGENT_SESSION_LIVE=1 SMOKE_BROWSER=1 pnpm smoke:agent
 - [Browser Control](/browser-control.md) — the extension and the browser-control server
 - [Architecture Overview](/architecture.md)
 - [ADR 003](/decisions/003-browser-control-evolution.md) — the browser-control server stays the MCP service
-- [ADR 008](/decisions/008-agent-tools-gateway.md) — the tools gateway
+- [ADR 009](/decisions/009-session-extras.md) — session extras (formerly the tools gateway, ADR 008)

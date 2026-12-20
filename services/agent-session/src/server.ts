@@ -22,7 +22,7 @@ import { join } from 'node:path';
 import { InvalidTokenError, type UserContext } from '@my-pi/identity';
 import type { HistoryEntry, ServiceEvent, ToolsStatus } from './types.ts';
 import type { ResetResult, SendResult, StopResult } from './session-host.ts';
-import type { DecideResult } from './tools-gateway/approval-broker.ts';
+import type { DecideResult } from './session-extras/approval-broker.ts';
 import { authorizeRequest, sendUnauthorized, type AuthOptions } from './auth-middleware.ts';
 
 /** The part of the session host the server needs (the real `SessionHost` satisfies it). */

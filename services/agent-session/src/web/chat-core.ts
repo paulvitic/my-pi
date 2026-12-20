@@ -54,7 +54,7 @@ export interface ChatState {
   /** True while the last assistant message can still receive streamed text. */
   readonly assistantOpen: boolean;
   readonly error: string | null;
-  /** Proposals from gateway tools still waiting for a decision. */
+  /** Proposals from session-extras tools still waiting for a decision. */
   readonly proposals: readonly ProposalCard[];
   /** Plain-language notice while the browser tools are not available; null when they are (or not yet known). */
   readonly toolsNotice: string | null;

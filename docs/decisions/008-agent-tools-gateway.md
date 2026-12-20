@@ -2,7 +2,7 @@
 type: Reference
 title: "ADR 008: Agent Tools Gateway"
 tags: [my-pi]
-status: stable
+status: superseded
 generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T18:48:12Z }
 sources:
   - id: change-design

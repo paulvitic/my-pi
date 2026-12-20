@@ -42,3 +42,4 @@ button[hidden] { display: none; }
 .proposal .proposal-title { font-weight: 600; margin: 0 0 0.25rem; }
 .proposal .proposal-hint { margin: 0 0 0.5rem; opacity: 0.85; }
 .proposal .proposal-actions { display: flex; gap: 0.5rem; }
+.tools { background: var(--notice); }

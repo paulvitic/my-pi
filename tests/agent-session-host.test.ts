@@ -548,3 +548,29 @@ test('send by a second user does not change ownership but still runs', async () 
   assert.equal(host.ownerUserId, 'user-alice');
   assert.equal(host.lastUserId, 'user-bob');
 });
+
+test('a session with a tools status tells the page when the conversation starts, before any message, and says so once', async () => {
+  const make = (available: boolean): FakeSession => {
+    const s = new FakeSession();
+    s.script = async (_t, st) => st.delta('ok');
+    Object.defineProperty(s, 'toolsStatus', { value: available ? { available: true } : { available: false, message: 'No browser right now.' } });
+    Object.defineProperty(s, 'warning', { value: available ? undefined : 'No browser right now.' });
+    return s;
+  };
+  const sessions = [make(false), make(true)];
+  const host = new SessionHost(async () => sessions.shift()!, { eager: true });
+  const events: ServiceEvent[] = [];
+  host.subscribe((e) => events.push(e));
+  await host.warmUp();
+  assert.deepEqual(events, [{ type: 'tools-status', available: false, message: 'No browser right now.' }]);
+  assert.deepEqual(host.toolsStatus(), { available: false, message: 'No browser right now.' });
+  host.send('hi');
+  await host.whenIdle();
+  assert.ok(!types(events).includes('error'), 'no second, duplicate error on the first message');
+
+  events.length = 0;
+  host.reset();
+  await host.warmUp();
+  assert.deepEqual(events, [{ type: 'tools-status', available: true }], 'a new conversation reports its own status');
+  assert.deepEqual(host.toolsStatus(), { available: true });
+});

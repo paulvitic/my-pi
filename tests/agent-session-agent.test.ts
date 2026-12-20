@@ -141,7 +141,9 @@ test('MCP configuration is inline: one server, direct exposure, and the default 
   assert.deepEqual(loaded.servers[0]!.config['args'], ['mcp-stdio.js']);
   assert.deepEqual(loaded.servers[0]!.config['env'], { PORT: '9001' });
   assert.deepEqual(loaded.errors, []);
-  assert.deepEqual(calls.loaderOptions[0]!['extensionFactories'], [{ mcpExtension: true }]);
+  const factories = calls.loaderOptions[0]!['extensionFactories'] as unknown[];
+  assert.deepEqual(factories[0], { mcpExtension: true });
+  assert.equal(factories.length, 2, 'the MCP extension plus the session note extension');
 });
 
 test('without servers the inline configuration is empty (still not the host mcp.json)', async () => {
@@ -295,4 +297,62 @@ test('model: a configured host default that is unavailable is reported by name, 
   });
   const piDir = makePiDir({ provider: 'llama-cpp', id: 'qwen' });
   await assert.rejects(() => createSessionFactory({ ...base, piDir }, sdk), /default model "llama-cpp\/qwen" is not available/);
+});
+
+// ---------------------------------------------------------------- browser-tool availability
+
+const stdioServer = { name: 'browser-control', command: 'node', args: ['mcp-stdio.js'] } as const;
+type NoteExt = (pi: { on(event: string, h: (e: { systemPrompt: string }) => unknown): void }) => void;
+const noteHandler = (calls: Calls): ((e: { systemPrompt: string }) => unknown) => {
+  let handler: ((e: { systemPrompt: string }) => unknown) | undefined;
+  (calls.loaderOptions.at(-1)!['extensionFactories'] as NoteExt[])[1]!({ on: (_ev, h) => { handler = h; } });
+  return handler!;
+};
+
+test('preflight failure: the server is not started, no waiting, status and operator message say why, and the note is added to the instructions', async () => {
+  const { sdk, calls } = stubSdk();
+  const told: string[] = [];
+  const make = await createSessionFactory(
+    {
+      ...base, mcpServers: [stdioServer], toolsUnavailableNote: 'NOTE: no browser tools',
+      preflight: async () => ({ operator: 'port 8765 is in use (operator)', user: 'Another program is using the browser (user)' }),
+      onToolsUnavailable: (m) => told.push(m),
+    },
+    sdk,
+  );
+  const started = Date.now();
+  const session = await make();
+  assert.ok(Date.now() - started < 1500, 'no 10 s wait for tools that cannot start');
+  assert.deepEqual(told, ['port 8765 is in use (operator)']);
+  assert.deepEqual(session.toolsStatus, { available: false, message: 'Another program is using the browser (user)' });
+  const loaded = (calls.mcpOptions.at(-1)!['loadConfig'] as () => { servers: unknown[] })();
+  assert.equal(loaded.servers.length, 0, 'the browser-control server was left out');
+  assert.deepEqual(noteHandler(calls)({ systemPrompt: 'BASE' }), { systemPrompt: 'BASE\n\nNOTE: no browser tools' });
+});
+
+test('tools that start: status says available and the instructions are left alone', async () => {
+  const { sdk, calls } = stubSdk();
+  const make = await createSessionFactory({ ...base, mcpServers: [stdioServer], toolsUnavailableNote: 'NOTE', preflight: async () => undefined }, sdk);
+  const session = await make();
+  assert.deepEqual(session.toolsStatus, { available: true });
+  assert.equal(noteHandler(calls)({ systemPrompt: 'BASE' }), undefined);
+});
+
+test('no browser servers configured: no status at all', async () => {
+  const { sdk } = stubSdk();
+  const session = await (await createSessionFactory({ ...base }, sdk))();
+  assert.equal(session.toolsStatus, undefined);
+});
+
+test('tools missing after the wait: status says unavailable and the note applies', async () => {
+  const { sdk, calls } = stubSdk();
+  activeTools = [];
+  try {
+    const make = await createSessionFactory({ ...base, mcpServers: [stdioServer], toolsTimeoutMs: 150, toolsUnavailableNote: 'NOTE' }, sdk);
+    const session = await make();
+    assert.equal(session.toolsStatus?.available, false);
+    assert.deepEqual(noteHandler(calls)({ systemPrompt: 'B' }), { systemPrompt: 'B\n\nNOTE' });
+  } finally {
+    activeTools = ['mcp__browser_control__read_page'];
+  }
 });

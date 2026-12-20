@@ -297,3 +297,22 @@ test('Reject posts a reject decision, and a failed post shows a notice and re-en
   assert.equal((doc.querySelector('button[data-decision="reject"]') as HTMLButtonElement).disabled, false);
   ui.stop();
 });
+
+
+test('tools notice: shown when the browser tools are down, hidden when they are up, and kept across "New chat" until the next status', async () => {
+  const { svc, ui, q, doc } = await open();
+  assert.equal(q('tools-notice').hidden, true);
+  svc.emit({ type: 'tools-status', available: false, message: 'The browser is in use by another program.' });
+  await tick();
+  assert.equal(q('tools-notice').hidden, false);
+  assert.equal(q('tools-notice').textContent, 'The browser is in use by another program.');
+
+  // "New chat" does not hide the notice by itself: the new conversation reports its own status
+  (doc.getElementById('new-chat') as HTMLButtonElement).click();
+  await tick();
+  assert.equal(q('tools-notice').hidden, false);
+  svc.emit({ type: 'tools-status', available: true });
+  await tick();
+  assert.equal(q('tools-notice').hidden, true);
+  ui.stop();
+});

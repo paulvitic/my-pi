@@ -49,6 +49,10 @@ class FakeHost implements ChatHost {
   history(): HistoryEntry[] {
     return this.entries;
   }
+  status: { available: boolean; message?: string } | undefined;
+  toolsStatus(): { available: boolean; message?: string } | undefined {
+    return this.status;
+  }
 }
 
 function staticDir(): string {
@@ -390,4 +394,23 @@ test('close: shuts down the server and ends open event streams', async () => {
   await assert.rejects(() => s.next());
   await assert.rejects(() => raw(srv, { path: '/api/history' }));
   assert.equal(host.listenerCount, 0);
+});
+
+
+test('event stream: a page that connects after the conversation started is told at once whether the browser tools are up', async (t) => {
+  const { host, srv } = await boot(t);
+  host.status = { available: false, message: 'No browser right now.' };
+  const frames = await new Promise<string>((resolve, reject) => {
+    const req = request({ host: '127.0.0.1', port: srv.port, path: '/api/events' }, (res) => {
+      let buf = '';
+      res.setEncoding('utf8');
+      res.on('data', (c: string) => {
+        buf += c;
+        if (buf.includes('event: tools-status')) { req.destroy(); resolve(buf); }
+      });
+    });
+    req.on('error', (e) => { if ((e as NodeJS.ErrnoException).code !== 'ECONNRESET') reject(e); });
+    req.end();
+  });
+  assert.match(frames, /event: tools-status\ndata: \{"type":"tools-status","available":false,"message":"No browser right now."\}/);
 });

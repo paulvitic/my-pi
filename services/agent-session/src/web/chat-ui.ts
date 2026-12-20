@@ -58,6 +58,7 @@ export function mount(doc: Document, options: MountOptions): Mounted {
 
   const messagesEl = byId<HTMLElement>(doc, 'messages');
   const approvalEl = byId<HTMLElement>(doc, 'approval');
+  const toolsNoticeEl = byId<HTMLElement>(doc, 'tools-notice');
   const proposalsEl = byId<HTMLElement>(doc, 'proposals');
   const statusEl = byId<HTMLElement>(doc, 'status');
   const errorEl = byId<HTMLElement>(doc, 'error');
@@ -150,6 +151,7 @@ export function mount(doc: Document, options: MountOptions): Mounted {
     const nearBottom = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 80;
     renderMessages(state.messages);
     renderProposals();
+    setText(toolsNoticeEl, state.toolsNotice);
     setText(approvalEl, awaitingApproval(state) ? APPROVAL_MESSAGE : null);
     setText(statusEl, statusLine(state));
     setText(errorEl, state.error);

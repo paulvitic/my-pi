@@ -3,7 +3,7 @@ type: Runbook
 title: "Browser Control"
 tags: [my-pi]
 status: stable
-generated: { by: pi/claude-sonnet-5-5, at: 2026-12-19T10:00:00Z }
+generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T18:02:01Z }
 sources:
   - id: navigation-policy
     resource: ../openspec/changes/archive/2026-12-19-add-navigation-origin-policy/proposal.md
@@ -68,9 +68,16 @@ in the extension popup.
 
 ## Demo and Manual Driving
 
+A scripted demo: navigate, read a field, and an approved write:
+
 ```bash
-node tests/e2e-demo.js     # scripted: navigate, read-field, approved write-field
-pnpm start:cli             # interactive: exec read-page / propose click {"index":3}
+node tests/e2e-demo.js
+```
+
+An interactive client (for example `exec read-page` or `propose click {"index":3}`):
+
+```bash
+pnpm start:cli
 ```
 
 ## Loading the Extension for Manual Testing

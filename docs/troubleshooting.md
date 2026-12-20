@@ -3,7 +3,7 @@ type: Playbook
 title: "Troubleshooting Guide"
 tags: [my-pi]
 status: stable
-generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T17:42:45Z }
+generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T18:02:01Z }
 ---
 
 # Troubleshooting Guide
@@ -44,13 +44,14 @@ Cannot start: port 8765 is already in use. Another browser-control or connection
 (Older versions printed a raw `EADDRINUSE` stack trace instead.)
 
 **Quick Fix:**
-Kill the process using port 8765:
+Kill the process using port 8765 (the npm script):
 ```bash
-# Find and kill processes on port 8765
-kill -9 $(lsof -ti:8765) 2>/dev/null
-
-# Or use the npm script
 npm run kill:port
+```
+
+Or directly:
+```bash
+kill -9 $(lsof -ti:8765) 2>/dev/null
 ```
 
 **Better Solution:**
@@ -69,8 +70,8 @@ The shutdown fix ensures clean termination. If you still encounter it:
 Add to your `.bashrc` or `.zshrc`:
 ```bash
 alias killport='lsof -ti:$1 | xargs kill -9'
-# Usage: killport 8765
 ```
+Then run `killport 8765`.
 
 ### Issue: The assistant says it cannot use my browser
 
@@ -140,10 +141,9 @@ The server should exit within 1-2 seconds. If it takes longer than 3 seconds, it
 
 ## Manual Testing
 
-To test command execution after connecting:
+To test command execution after connecting, run this in a separate terminal. It connects to the server's WebSocket:
 
 ```bash
-# In a separate terminal, connect to the server's WebSocket
 node -e "
 const WebSocket = require('ws');
 const ws = new WebSocket('ws://127.0.0.1:8765');

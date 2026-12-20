@@ -3,7 +3,7 @@
  * server (see ENABLE_TOOLS_GATEWAY). stdout is the protocol channel: diagnostics go to stderr.
  */
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { createGatewayServer, GATEWAY_SERVER_NAME } from './index.ts';
 import { findUnreachableServices, httpProbe, loadRegistry, RegistryConfigError } from './registry.ts';
 
@@ -21,7 +21,7 @@ try {
   console.error(`[${GATEWAY_SERVER_NAME}] ${err instanceof RegistryConfigError ? err.message : String(err)}`);
   process.exit(1);
 }
-const server = createGatewayServer({ registry });
+const server = createGatewayServer({ registry, router: { baseDir: dirname(resolve(configPath)) } });
 await server.connect(new StdioServerTransport());
 console.error(`[${GATEWAY_SERVER_NAME}] ready with ${registry.size} tool(s): ${[...registry.keys()].join(', ') || 'none'}`);
 void findUnreachableServices(registry, httpProbe).then((down) => {

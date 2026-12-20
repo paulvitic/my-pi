@@ -14,9 +14,9 @@
 
 ## 3. In-Process Tool Handler Infrastructure
 
-- [ ] 3.1 Define `ToolHandler` type signature in `types.ts`: async function accepting `(params: Record<string, unknown>, context: ToolContext)` where `ToolContext` includes `{ userId, credentials }`. Document the contract.
-- [ ] 3.2 Implement handler resolution logic in `router.ts` that maps in-process tool registrations to their handler functions via dynamic import or module reference. Verify handlers can be invoked with mock params and return results.
-- [ ] 3.3 Create one proof-of-concept in-process tool module: `modules/echo-tool.ts` that accepts a message parameter and returns it echoed back with metadata. Register it in config and verify it appears in agent's tool list and executes correctly end-to-end.
+- [x] 3.1 Define `ToolHandler` type signature in `types.ts`: async function accepting `(params: Record<string, unknown>, context: ToolContext)` where `ToolContext` includes `{ userId, credentials }`. Document the contract.
+- [x] 3.2 Implement handler resolution logic in `router.ts` that maps in-process tool registrations to their handler functions via dynamic import or module reference. Verify handlers can be invoked with mock params and return results.
+- [x] 3.3 Create one proof-of-concept in-process tool module: `modules/echo-tool.ts` that accepts a message parameter and returns it echoed back with metadata. Register it in config and verify it appears in agent's tool list and executes correctly end-to-end.
 
 ## 4. HTTP Service Proxy Implementation
 

@@ -28,3 +28,24 @@ export interface ToolRegistration {
   /** Credential the gateway injects for the current user; never supplied by the agent. */
   readonly credentialType?: CredentialType;
 }
+
+/** Who a tool call is for and what the gateway resolved on their behalf. */
+export interface ToolContext {
+  /** The authenticated user of the session, or null when identity is off. Set by the gateway, never by the agent. */
+  readonly userId: string | null;
+  /** Credentials the gateway resolved for this user, by type. Present only for the tool's `credentialType`. */
+  readonly credentials: Readonly<Partial<Record<CredentialType, string>>>;
+}
+
+/** What an in-process tool returns. */
+export type ToolHandlerResult = string | { readonly text: string; readonly [key: string]: unknown };
+
+/**
+ * Contract for in-process tool handlers (`<file>#<export>` in the config).
+ *  - `params` are the agent's arguments, validated only against the tool's inputSchema by the caller;
+ *    handlers must still treat them as untrusted input.
+ *  - `context` carries the user and credentials; handlers never read identity from `params`.
+ *  - Return a string, or an object with `text`. Throw to report a failure: the gateway turns it into
+ *    an error result for the agent and never crashes.
+ */
+export type ToolHandler = (params: Record<string, unknown>, context: ToolContext) => Promise<ToolHandlerResult>;

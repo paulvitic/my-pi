@@ -26,9 +26,9 @@
 
 ## 5. Per-User Credential Store
 
-- [ ] 5.1 Design PostgreSQL schema for `user_credentials` table per design D3: `(user_id, credential_type)` composite primary key, encrypted value columns, timestamps. Create migration file. Apply migration to local dev database and verify table exists.
-- [ ] 5.2 Implement encryption/decryption utilities in `credential-store.ts` using AES-256-GCM. Key loaded from `CREDENTIAL_ENCRYPTION_KEY` environment variable. Add validation that key is present and correctly sized (32 bytes). Write unit tests for encrypt→decrypt round-trip and tamper detection.
-- [ ] 5.3 Implement credential store interface with methods: `storeCredential(userId, type, plaintextValue)`, `getCredential(userId, type): Promise<string | null>`, `deleteCredential(userId, type)`. Back with PostgreSQL. Write integration tests verifying storage, retrieval, and user isolation (User A cannot access User B's credentials).
+- [x] 5.1 Design PostgreSQL schema for `user_credentials` table per design D3: `(user_id, credential_type)` composite primary key, encrypted value columns, timestamps. Create migration file. Apply migration to local dev database and verify table exists.
+- [x] 5.2 Implement encryption/decryption utilities in `credential-store.ts` using AES-256-GCM. Key loaded from `CREDENTIAL_ENCRYPTION_KEY` environment variable. Add validation that key is present and correctly sized (32 bytes). Write unit tests for encrypt→decrypt round-trip and tamper detection.
+- [x] 5.3 Implement credential store interface with methods: `storeCredential(userId, type, plaintextValue)`, `getCredential(userId, type): Promise<string | null>`, `deleteCredential(userId, type)`. Back with PostgreSQL. Write integration tests verifying storage, retrieval, and user isolation (User A cannot access User B's credentials).
 - [ ] 5.4 Wire credential injection into router so HTTP service tools receive credentials from the store based on session's authenticated userId. Pass credentials through `ToolContext`. Write test that verifies credential appears in outbound request headers/body.
 
 ## 6. Approval Flow Integration for Mutation-Gated Tools

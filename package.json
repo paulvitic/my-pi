@@ -29,6 +29,7 @@
     "mint-invite": "node scripts/mint-invite.ts"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",

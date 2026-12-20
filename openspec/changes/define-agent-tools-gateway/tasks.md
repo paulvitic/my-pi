@@ -2,9 +2,9 @@
 
 ## 1. Gateway Module Structure and MCP Server Setup
 
-- [ ] 1.1 Create `services/agent-session/src/tools-gateway/` directory with module structure: `index.ts`, `types.ts`, `registry.ts`, `router.ts`, `credential-store.ts`. Verify files compile with `pnpm typecheck`.
-- [ ] 1.2 Define TypeScript interfaces in `types.ts`: `ToolRegistration`, `ToolBackend` (in-process vs http-service union type), `ToolClassification` (read-only vs mutation-gated), `CredentialType` enum. Verify types are exported and usable.
-- [ ] 1.3 Implement MCP server initialization using `@modelcontextprotocol/sdk` stdio transport in `index.ts`. Export a factory function that creates the gateway server instance. Verify the server starts and responds to tool listing requests (write a smoke test).
+- [x] 1.1 Create `services/agent-session/src/tools-gateway/` directory with module structure: `index.ts`, `types.ts`, `registry.ts`, `router.ts`, `credential-store.ts`. Verify files compile with `pnpm typecheck`.
+- [x] 1.2 Define TypeScript interfaces in `types.ts`: `ToolRegistration`, `ToolBackend` (in-process vs http-service union type), `ToolClassification` (read-only vs mutation-gated), `CredentialType` enum. Verify types are exported and usable.
+- [x] 1.3 Implement MCP server initialization using `@modelcontextprotocol/sdk` stdio transport in `index.ts`. Export a factory function that creates the gateway server instance. Verify the server starts and responds to tool listing requests (write a smoke test).
 
 ## 2. Tool Registry and Config Loading
 

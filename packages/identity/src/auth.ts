@@ -50,7 +50,8 @@ class ChallengeStore {
   private readonly ttlMs = 5 * 60 * 1000; // 5 minutes
 
   create(): PendingChallenge {
-    const id = crypto.randomBytes(32).toString('hex');
+    // WebAuthn spec requires base64url encoding; store in that format so verification matches.
+    const id = crypto.randomBytes(32).toString('base64url');
     const challenge: PendingChallenge = {
       id,
       createdAt: new Date(),
@@ -80,6 +81,14 @@ class ChallengeStore {
     return challenge;
   }
 
+  add(challengeId: string): void {
+    this.challenges.set(challengeId, {
+      id: challengeId,
+      createdAt: new Date(),
+      used: false,
+    });
+  }
+
   cleanup(): void {
     const now = new Date();
     for (const [id, challenge] of this.challenges.entries()) {
@@ -95,6 +104,11 @@ const challengeStore = new ChallengeStore();
 // Periodic cleanup every minute (unref'd so it doesn't keep the process alive)
 const cleanupTimer = setInterval(() => challengeStore.cleanup(), 60 * 1000);
 cleanupTimer.unref();
+
+/** Add an existing challenge ID to the store (for use with library-generated challenges). */
+export function addChallengeToStore(challengeId: string): void {
+  challengeStore.add(challengeId);
+}
 
 /**
  * Generate a new WebAuthn challenge.
@@ -140,14 +154,20 @@ export async function verifyAndSaveRegistration(
 ): Promise<UserContext> {
   consumeChallenge(challengeId);
 
-  const verification = await verifyRegistrationResponse({
-    response,
-    expectedChallenge: challengeId,
-    expectedOrigin: config.origin,
-    expectedRPID: config.rpID,
-    requireUserPresence: true,
-    requireUserVerification: true,
-  });
+  let verification;
+  try {
+    verification = await verifyRegistrationResponse({
+      response,
+      expectedChallenge: challengeId,
+      expectedOrigin: config.origin,
+      expectedRPID: config.rpID,
+      requireUserPresence: true,
+      requireUserVerification: true,
+    });
+  } catch (err) {
+    console.error('[auth] WebAuthn registration verification threw:', err);
+    throw err;
+  }
 
   if (!verification.verified || !verification.registrationInfo) {
     throw new AuthError('Registration verification failed', 'REGISTRATION_FAILED');

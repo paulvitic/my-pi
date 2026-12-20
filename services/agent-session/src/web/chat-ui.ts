@@ -258,5 +258,5 @@ export function mount(doc: Document, options: MountOptions): Mounted {
 
 // In a browser, start the page. Under Node (tests) there is no document, so nothing runs.
 if (typeof document !== 'undefined' && typeof window !== 'undefined') {
-  mount(document, { fetch: window.fetch.bind(window) });
+  mount(document, { fetch: window.fetch.bind(window), storage: window.sessionStorage });
 }

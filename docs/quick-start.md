@@ -123,6 +123,20 @@ follow-up change).
 
 See [Identity Service](/identity-service.md) for architecture details and the full adapter contract.
 
+### Resetting the Identity Database
+
+Long UAT sessions pile up test users, passkeys and sessions. To start clean:
+
+```bash
+pnpm db:reset
+```
+
+This drops the `pgdata` volume, restarts Postgres, and reapplies migrations. Then mint a new invite with `pnpm mint-invite`.
+
+After a reset, delete the old `localhost` passkeys in your password manager. They point at users that no longer exist and will make sign-in fail.
+
+WebAuthn treats `localhost` and `127.0.0.1` as different sites. Open the chat page at the same host as `IDENTITY_ORIGIN` (for example `http://localhost:8787`), not the `127.0.0.1` URL printed at startup.
+
 ## Scenario 3: Connection Manager + Extension Testing
 
 Use this when testing browser control functionality independently.
@@ -163,6 +177,7 @@ See [Browser Control](/browser-control.md) for detailed setup and safety model.
 | `pnpm start:server` | Start connection manager in production mode |
 | `pnpm migrate:identity` | Apply identity database migrations |
 | `pnpm mint-invite` | Create a one-time beta access invite |
+| `pnpm db:reset` | Wipe the dev Postgres volume, restart it, and re-apply migrations (fresh identity DB). Also delete old passkeys for `localhost` in your password manager. |
 | `pnpm kill:port` | Kill process holding port 8765 |
 | `docker compose -f docker-compose.dev.yml up -d` | Start Postgres container |
 | `docker compose -f docker-compose.dev.yml down` | Stop Postgres container |
@@ -211,6 +226,10 @@ database unreachable, the service refuses to start with a `ConfigError` naming t
 missing variable — it never falls back to unauthenticated mode. Ensure Postgres is
 running (`docker compose -f docker-compose.dev.yml up -d`) and migrated
 (`pnpm migrate:identity`).
+
+### Registration Succeeds but the Page Returns to the Login Screen
+
+Fixed in the stray-login-mount change. If it recurs, check that `chat-ui.ts` passes `storage: window.sessionStorage` to `mount` and that nothing else calls `mountLogin` at module load.
 
 ### Database Connection Failed
 

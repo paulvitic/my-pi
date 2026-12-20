@@ -12,9 +12,9 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { randomUUID } from 'node:crypto';
+import crypto from 'node:crypto';
 import {
-  generateChallenge,
+  addChallengeToStore,
   createSession,
   verifyAndSaveRegistration,
   verifyAuthentication,
@@ -31,6 +31,8 @@ import {
   type RegistrationResponseJSON,
   type AuthenticationResponseJSON,
 } from '@simplewebauthn/server';
+
+
 import type { AuthRouteHandler } from './server.ts';
 
 export interface AuthRoutesOptions {
@@ -116,32 +118,39 @@ export function createAuthRoutes(options: AuthRoutesOptions): AuthRouteHandler {
 
     try {
       if (mode === 'register') {
-        // Use our own challenge store so consumeChallenge() in verifyAndSaveRegistration works.
-        const challengeId = generateChallenge();
-        const opts = await generateRegistrationOptions({
-          rpName,
-          rpID,
-          userName: `user-${challengeId.slice(0, 8)}`,
-          userDisplayName: 'My Pi User',
-          timeout: 60_000,
-          attestationType: 'none',
-          challenge: challengeId,
-          authenticatorSelection: {
-            residentKey: 'preferred',
-            userVerification: 'required',
-          },
-        });
-        return sendJson(res, 200, { mode, options: opts, challengeId });
+        try {
+          const opts = await generateRegistrationOptions({
+            rpName,
+            rpID,
+            userName: `user-${crypto.randomBytes(4).toString('hex')}`,
+            userDisplayName: 'My Pi User',
+            timeout: 60_000,
+            attestationType: 'none',
+            authenticatorSelection: {
+              residentKey: 'preferred',
+              userVerification: 'required',
+            },
+          });
+          // Extract the library-generated base64url challenge and add it to our store.
+          const challengeId = opts.challenge as string;
+          addChallengeToStore(challengeId);
+          return sendJson(res, 200, { mode, options: opts, challengeId });
+        } catch (genErr) {
+          console.error('[auth] Error generating registration options:', genErr);
+          throw genErr;
+        }
       }
 
       // authenticate mode: the client picks a credential; login verifies it.
-      const challengeId = generateChallenge();
+      // Let the library generate its own challenge to avoid double-encoding issues.
       const opts = await generateAuthenticationOptions({
         rpID,
         timeout: 60_000,
         userVerification: 'required',
-        challenge: challengeId,
       });
+      // Extract the base64url challenge from the returned options and store it.
+      const challengeId = opts.challenge as string;
+      addChallengeToStore(challengeId);
       return sendJson(res, 200, { mode, options: opts, challengeId });
     } catch (err) {
       if (err instanceof InvalidChallengeError) return sendJson(res, 400, { error: 'invalid-challenge' });
@@ -162,12 +171,11 @@ export function createAuthRoutes(options: AuthRoutesOptions): AuthRouteHandler {
     if (displayName.length > 100) return sendJson(res, 400, { error: 'display-name-too-long' });
 
     try {
-      // 1. Validate and consume the invite (binds it to a fresh user id).
-      const userId = randomUUID();
-      await consumeInvite(adapter, inviteToken, userId);
-
-      // 2. Create the user row.
+      // 1. Create the user row first (generates the userId we'll use everywhere).
       const user = await adapter.createUser(displayName);
+
+      // 2. Validate and consume the invite, binding it to the newly-created user.
+      await consumeInvite(adapter, inviteToken, user.id);
 
       // 3. Verify the WebAuthn registration response and save the credential.
       await verifyAndSaveRegistration(webauthnConfig, adapter, challengeId, user.id, user.displayName, response);
@@ -194,10 +202,12 @@ export function createAuthRoutes(options: AuthRoutesOptions): AuthRouteHandler {
 
     if (!challengeId || !response) return sendJson(res, 400, { error: 'missing-fields' });
 
+
     try {
       const result = await verifyAuthentication(webauthnConfig, adapter, challengeId, response);
       return sendJson(res, 200, { ok: true, user: result.user, token: result.token });
     } catch (err) {
+      console.error('[auth] Login failed:', err);
       if (err instanceof InvalidChallengeError) return sendJson(res, 400, { error: 'invalid-challenge' });
       if (err instanceof AuthError) return sendJson(res, 401, { error: 'authentication-failed' });
       return sendJson(res, 500, { error: 'internal' });

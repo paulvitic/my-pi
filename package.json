@@ -25,6 +25,7 @@
     "restart:server": "npm run kill:port && npm run start:server",
     "clean": "pnpm -r run clean",
     "migrate:identity": "node scripts/migrate.ts",
+    "db:reset": "docker compose -f docker-compose.dev.yml down -v && docker compose -f docker-compose.dev.yml up -d --wait && pnpm migrate:identity",
     "mint-invite": "node scripts/mint-invite.ts"
   },
   "devDependencies": {

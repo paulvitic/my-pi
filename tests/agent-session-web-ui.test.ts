@@ -258,3 +258,42 @@ test('a dropped event stream reconnects and catches up from history', async () =
   assert.deepEqual(texts(doc), ['part one and part two', 'after reconnect']);
   ui.stop();
 });
+
+test('a gateway proposal shows as a card; Approve posts the decision; resolving removes the card', async () => {
+  const { svc, ui, q, doc } = await open();
+  svc.emit({ type: 'approval-request', id: 'p1', tool: 'github_create_branch', description: 'Create branch "<b>x</b>"', hint: 'Cannot be undone', timeoutMs: 1000 });
+  await tick();
+  const cards = doc.querySelectorAll('#proposals .proposal');
+  assert.equal(cards.length, 1);
+  assert.match(cards[0]!.textContent ?? '', /Create branch "<b>x<\/b>"/);
+  assert.equal(cards[0]!.querySelector('b'), null, 'text only, never HTML');
+  assert.match(cards[0]!.textContent ?? '', /Cannot be undone/);
+
+  // a repeated request does not duplicate the card
+  svc.emit({ type: 'approval-request', id: 'p1', tool: 'github_create_branch', description: 'x', timeoutMs: 1000 });
+  await tick();
+  assert.equal(doc.querySelectorAll('#proposals .proposal').length, 1);
+
+  (cards[0]!.querySelector('button[data-decision="approve"]') as HTMLButtonElement).click();
+  await tick();
+  assert.deepEqual(svc.posts, [{ path: '/api/approvals', body: { id: 'p1', decision: 'approve' } }]);
+
+  svc.emit({ type: 'approval-resolved', id: 'p1', outcome: 'approved' });
+  await tick();
+  assert.equal(doc.querySelectorAll('#proposals .proposal').length, 0);
+  assert.equal(q('proposals').children.length, 0);
+  ui.stop();
+});
+
+test('Reject posts a reject decision, and a failed post shows a notice and re-enables the buttons', async () => {
+  const { svc, ui, q, doc } = await open();
+  svc.emit({ type: 'approval-request', id: 'p2', tool: 't', description: 'Do it', timeoutMs: 1000 });
+  await tick();
+  svc.postStatus.set('/api/approvals', 500);
+  (doc.querySelector('button[data-decision="reject"]') as HTMLButtonElement).click();
+  await tick();
+  assert.deepEqual(svc.posts, [{ path: '/api/approvals', body: { id: 'p2', decision: 'reject' } }]);
+  assert.match(q('error').textContent ?? '', /Could not send your decision/);
+  assert.equal((doc.querySelector('button[data-decision="reject"]') as HTMLButtonElement).disabled, false);
+  ui.stop();
+});

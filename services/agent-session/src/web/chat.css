@@ -35,3 +35,10 @@ button[hidden] { display: none; }
 .auth-form label { font-size: 0.9rem; }
 .auth-form input { font: inherit; padding: 0.5rem; border: 1px solid var(--border); border-radius: 0.5rem; background: var(--bot); color: inherit; }
 .auth-register { border-top: 1px solid var(--border); padding-top: 0.75rem; }
+
+.proposals { display: grid; gap: 0.5rem; margin: 0 0 0.5rem; }
+.proposals:empty { display: none; }
+.proposal { border: 2px solid var(--border, #888); border-radius: 8px; padding: 0.75rem; background: var(--notice); }
+.proposal .proposal-title { font-weight: 600; margin: 0 0 0.25rem; }
+.proposal .proposal-hint { margin: 0 0 0.5rem; opacity: 0.85; }
+.proposal .proposal-actions { display: flex; gap: 0.5rem; }

@@ -5,6 +5,7 @@
  *   GET  /api/events                            -> server-sent events (design D4 events)
  *   POST /api/stop                              -> { stopped }
  *   POST /api/reset                             -> 200 | 409
+ *   POST /api/approvals  { id, decision }       -> 200 | 400 | 403 | 404 | 409   (owner only)
  *   GET  /api/history                           -> { messages, running }
  *   GET  /, /index.html, /chat.css, ...         -> the chat page (fixed allow-list)
  *
@@ -21,6 +22,7 @@ import { join } from 'node:path';
 import { InvalidTokenError, type UserContext } from '@my-pi/identity';
 import type { HistoryEntry, ServiceEvent } from './types.ts';
 import type { ResetResult, SendResult, StopResult } from './session-host.ts';
+import type { ApprovalBroker, ApprovalEvent } from './tools-gateway/approval-broker.ts';
 import { authorizeRequest, sendUnauthorized, type AuthOptions } from './auth-middleware.ts';
 
 /** The part of the session host the server needs (the real `SessionHost` satisfies it). */
@@ -31,6 +33,8 @@ export interface ChatHost {
   stop(): Promise<StopResult>;
   reset(userId?: string): ResetResult;
   history(): HistoryEntry[];
+  /** Owner of the current conversation when identity is enabled. */
+  readonly ownerUserId?: string | undefined;
 }
 
 export interface ServerOptions {
@@ -45,6 +49,8 @@ export interface ServerOptions {
   readonly auth?: AuthOptions;
   /** Handler for /api/auth/* endpoints. Required when auth.enabled is true. */
   readonly authRoutes?: AuthRouteHandler;
+  /** Approval requests from gateway tools. Absent = no approval endpoint and no approval events. */
+  readonly approvals?: ApprovalBroker;
   /** Optional structured log sink for audit attribution (task 5.2). Receives one JSON line per authenticated request. */
   readonly onAudit?: (entry: AuditEntry) => void;
   /** Bulk session revocation for admin/owner use (task 5.3). Required when identity is enabled and bulk revoke is desired. */
@@ -131,6 +137,14 @@ function readBody(req: IncomingMessage): Promise<string> {
     req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
   });
+}
+
+function approvalRequestEvent(p: { id: string; tool: string; description: string; hint?: string; timeoutMs: number }): ServiceEvent {
+  return { type: 'approval-request', id: p.id, tool: p.tool, description: p.description, ...(p.hint !== undefined ? { hint: p.hint } : {}), timeoutMs: p.timeoutMs };
+}
+
+function approvalServiceEvent(e: ApprovalEvent): ServiceEvent {
+  return e.type === 'requested' ? approvalRequestEvent(e.proposal) : { type: 'approval-resolved', id: e.id, outcome: e.outcome };
 }
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
@@ -236,9 +250,18 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       });
       res.write('retry: 2000\n\n');
       streams.add(res);
-      const off = host.subscribe((event) => {
+      const send = (event: ServiceEvent): void => {
         res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
-      });
+      };
+      const offHost = host.subscribe(send);
+      // Proposals still waiting are shown to a page that connects late.
+      const offApprovals = options.approvals
+        ? (() => {
+            for (const p of options.approvals.pending()) send(approvalRequestEvent(p));
+            return options.approvals.subscribe((e) => send(approvalServiceEvent(e)));
+          })()
+        : () => {};
+      const off = (): void => { offHost(); offApprovals(); };
       const beat = setInterval(() => res.write(': ping\n\n'), options.heartbeatMs ?? 15_000);
       beat.unref();
       req.on('close', () => {
@@ -254,7 +277,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     }
 
     // --- writes: JSON content type required (forces a CORS preflight for other sites) ---
-    if (path === '/api/messages' || path === '/api/stop' || path === '/api/reset') {
+    if (path === '/api/messages' || path === '/api/stop' || path === '/api/reset' || path === '/api/approvals') {
       if (method !== 'POST') return sendJson(res, 405, { error: 'method-not-allowed' });
       if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) {
         return sendJson(res, 415, { error: 'json-required' });
@@ -265,6 +288,31 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       } catch (err) {
         if (err instanceof BodyTooLarge) return sendJson(res, 413, { error: 'too-large' });
         return sendJson(res, 400, { error: 'bad-request' });
+      }
+
+      if (path === '/api/approvals') {
+        if (!options.approvals) return sendJson(res, 404, { error: 'not-found' });
+        // Only the conversation's owner may decide. With identity on, that is the signed-in owner;
+        // with identity off the page is the only client, as for messages.
+        if (authOptions.enabled && (user === undefined || host.ownerUserId === undefined || user.userId !== host.ownerUserId)) {
+          return sendJson(res, 403, { error: 'not-the-owner' });
+        }
+        let id: unknown;
+        let decision: unknown;
+        try {
+          const parsed: unknown = JSON.parse(raw);
+          const o = typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {};
+          id = o['id'];
+          decision = o['decision'];
+        } catch {
+          return sendJson(res, 400, { error: 'invalid-json' });
+        }
+        if (typeof id !== 'string' || (decision !== 'approve' && decision !== 'reject')) {
+          return sendJson(res, 400, { error: 'id-and-decision-required' });
+        }
+        const decided = options.approvals.decide(id, decision);
+        if (decided === 'ok') return sendJson(res, 200, { ok: true });
+        return decided === 'unknown' ? sendJson(res, 404, { error: 'unknown-proposal' }) : sendJson(res, 409, { error: 'already-decided' });
       }
 
       if (path === '/api/stop') {

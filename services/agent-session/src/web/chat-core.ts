@@ -12,7 +12,9 @@ export type ChatEvent =
   | { readonly type: 'tool-start'; readonly id: string; readonly name: string; readonly approval: boolean }
   | { readonly type: 'tool-end'; readonly id: string; readonly name: string; readonly ok: boolean }
   | { readonly type: 'run-end'; readonly aborted: boolean }
-  | { readonly type: 'error'; readonly message: string };
+  | { readonly type: 'error'; readonly message: string }
+  | { readonly type: 'approval-request'; readonly id: string; readonly tool: string; readonly description: string; readonly hint?: string; readonly timeoutMs: number }
+  | { readonly type: 'approval-resolved'; readonly id: string; readonly outcome: 'approved' | 'rejected' | 'timeout' | 'cancelled' };
 
 /** Things the page itself does. */
 export type ClientAction =
@@ -35,6 +37,14 @@ export interface ToolActivity {
   readonly ok: boolean;
 }
 
+/** An action a tool wants to take, waiting for the user's decision in the chat page. */
+export interface ProposalCard {
+  readonly id: string;
+  readonly tool: string;
+  readonly description: string;
+  readonly hint?: string;
+}
+
 export interface ChatState {
   readonly messages: readonly ChatMessage[];
   readonly running: boolean;
@@ -43,9 +53,11 @@ export interface ChatState {
   /** True while the last assistant message can still receive streamed text. */
   readonly assistantOpen: boolean;
   readonly error: string | null;
+  /** Proposals from gateway tools still waiting for a decision. */
+  readonly proposals: readonly ProposalCard[];
 }
 
-export const initialState = (): ChatState => ({ messages: [], running: false, tools: [], assistantOpen: false, error: null });
+export const initialState = (): ChatState => ({ messages: [], running: false, tools: [], assistantOpen: false, error: null, proposals: [] });
 
 /** Pi spells MCP tools `mcp__browser_control__read_page`; accept either spelling. */
 const TOOL_PREFIXES = ['mcp__browser-control__', 'mcp__browser_control__'];
@@ -113,6 +125,16 @@ export function reduce(state: ChatState, action: ChatEvent | ClientAction): Chat
 
     case 'error':
       return { ...state, error: action.message };
+
+    case 'approval-request':
+      if (state.proposals.some((p) => p.id === action.id)) return state;
+      return {
+        ...state,
+        proposals: [...state.proposals, { id: action.id, tool: action.tool, description: action.description, ...(action.hint !== undefined ? { hint: action.hint } : {}) }],
+      };
+
+    case 'approval-resolved':
+      return { ...state, proposals: state.proposals.filter((p) => p.id !== action.id) };
   }
 }
 
@@ -132,7 +154,7 @@ export interface SseParser {
   push(chunk: string): ChatEvent[];
 }
 
-const EVENT_TYPES: ReadonlySet<string> = new Set(['run-start', 'text-delta', 'tool-start', 'tool-end', 'run-end', 'error']);
+const EVENT_TYPES: ReadonlySet<string> = new Set(['run-start', 'text-delta', 'tool-start', 'tool-end', 'run-end', 'error', 'approval-request', 'approval-resolved']);
 
 /** Incremental parser for the service's event stream. Comments, retry hints and unknown events are skipped. */
 export function createSseParser(): SseParser {

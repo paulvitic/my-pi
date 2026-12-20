@@ -222,8 +222,3 @@ function str(body: Record<string, unknown> | undefined, key: string): string | u
   const v = body?.[key];
   return typeof v === 'string' ? v : undefined;
 }
-
-// In a browser on the login page, start it. Under Node (tests) nothing runs.
-if (typeof document !== 'undefined' && typeof window !== 'undefined') {
-  mountLogin(document, { fetch: window.fetch.bind(window) });
-}

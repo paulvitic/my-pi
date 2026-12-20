@@ -31,12 +31,22 @@ export class AgentConfigError extends Error {
   }
 }
 
-export interface McpServerDefinition {
+/** A local MCP server started as a child process (stdio). */
+export interface StdioMcpServerDefinition {
   readonly name: string;
   readonly command: string;
   readonly args: readonly string[];
   readonly env?: Readonly<Record<string, string>>;
 }
+
+/** A remote MCP server reached over Streamable HTTP. `headers` may carry a bearer credential. */
+export interface HttpMcpServerDefinition {
+  readonly name: string;
+  readonly url: string;
+  readonly headers?: Readonly<Record<string, string>>;
+}
+
+export type McpServerDefinition = StdioMcpServerDefinition | HttpMcpServerDefinition;
 
 export interface AgentOptions {
   /** Working directory for the session; should be empty and neutral (no project config). */
@@ -202,9 +212,9 @@ export async function createSessionFactory(options: AgentOptions, sdk?: AgentSdk
   const servers = (options.mcpServers ?? []).map((s) => ({
     name: s.name,
     config: {
-      command: s.command,
-      args: [...s.args],
-      ...(s.env ? { env: { ...s.env } } : {}),
+      ...('url' in s
+        ? { url: s.url, ...(s.headers ? { headers: { ...s.headers } } : {}) }
+        : { command: s.command, args: [...s.args], ...(s.env ? { env: { ...s.env } } : {}) }),
       // "direct" declares the tools to the model; the default would hide them behind codemode.
       exposure: 'direct',
     },

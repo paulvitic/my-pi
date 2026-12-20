@@ -25,7 +25,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { PostgresDatabaseAdapter } from '@my-pi/identity';
-import { AgentConfigError, MCP_SERVER_NAME, createSessionFactory, type AgentOptions, type McpServerDefinition } from './agent.ts';
+import { AgentConfigError, MCP_SERVER_NAME, createSessionFactory, type AgentOptions, type McpServerDefinition, type StdioMcpServerDefinition } from './agent.ts';
 import { createAuthRoutes } from './auth-routes.ts';
 import { ApprovalBroker } from './tools-gateway/approval-broker.ts';
 import { CredentialKeyError, parseEncryptionKey, PostgresCredentialStore, type CredentialStore } from './tools-gateway/credential-store.ts';
@@ -152,7 +152,7 @@ export interface RunningService {
 export const BROWSER_CONTROL_ENTRY = join(import.meta.dirname, '..', '..', 'connection-manager', 'mcp-stdio.js');
 
 /** The browser-control server as the agent's MCP client starts it (design D3). */
-export function browserControlServer(config: ServiceConfig): McpServerDefinition {
+export function browserControlServer(config: ServiceConfig): StdioMcpServerDefinition {
   return {
     name: MCP_SERVER_NAME,
     command: process.execPath,

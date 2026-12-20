@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import type { ApprovalBroker } from './approval-broker.ts';
 import { MissingCredentialError } from './context.ts';
 import type { ToolRegistry } from './registry.ts';
 import type { ToolContext, ToolHandler, ToolRegistration } from './types.ts';
@@ -12,6 +13,8 @@ export interface ToolCallResult {
 }
 
 export interface RouterOptions {
+  /** Where mutation-gated tools ask for approval. Without it they are refused (fail closed). */
+  readonly approvals?: ApprovalBroker;
   /** Directory that in-process handler paths are relative to (the config file's directory). */
   readonly baseDir?: string;
   /** Builds the call context for the session's user. Defaults to an anonymous, credential-less context. */
@@ -28,10 +31,12 @@ export class ToolRouter {
   readonly #registry: ToolRegistry;
   readonly #baseDir: string;
   readonly #contextFor: NonNullable<RouterOptions['contextFor']>;
+  readonly #approvals: ApprovalBroker | undefined;
   readonly #handlers = new Map<string, Promise<ToolHandler>>();
 
   constructor(registry: ToolRegistry, options: RouterOptions = {}) {
     this.#registry = registry;
+    this.#approvals = options.approvals;
     this.#baseDir = options.baseDir ?? process.cwd();
     this.#contextFor = options.contextFor ?? (() => ANONYMOUS);
   }
@@ -84,21 +89,64 @@ export class ToolRouter {
     return value !== undefined ? { Authorization: `Bearer ${value}` } : {};
   }
 
-  async call(name: string, args: Record<string, unknown>): Promise<ToolCallResult> {
+  async call(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<ToolCallResult> {
     const tool = this.#registry.get(name);
     if (!tool) return { isError: true, text: `Unknown tool: ${name}` };
     try {
+      // Resolve the user and credential first: no point asking for approval of a call that cannot run.
+      const context = await this.#contextFor(tool);
+      if (tool.classification === 'mutation-gated') {
+        const refused = await this.#askApproval(tool, args, signal);
+        if (refused) return refused;
+      }
       if (tool.backend.type === 'in-process') {
         const handler = await this.resolveHandler(tool.backend.handler);
-        const result = await handler(args, await this.#contextFor(tool));
+        const result = await handler(args, context);
         return { isError: false, text: typeof result === 'string' ? result : result.text };
       }
-      return await this.#callHttp(tool, tool.backend.url, tool.backend.timeoutMs ?? DEFAULT_HTTP_TIMEOUT_MS, args, await this.#contextFor(tool));
+      return await this.#callHttp(tool, tool.backend.url, tool.backend.timeoutMs ?? DEFAULT_HTTP_TIMEOUT_MS, args, context);
     } catch (err) {
       if (err instanceof MissingCredentialError) return { isError: true, text: err.message };
       return { isError: true, text: `Tool ${name} failed: ${err instanceof Error ? err.message : String(err)}` };
     }
   }
+
+  /** Returns a refusal result when the action must not run, or undefined once it is approved. */
+  async #askApproval(tool: ToolRegistration, args: Record<string, unknown>, signal: AbortSignal | undefined): Promise<ToolCallResult | undefined> {
+    if (!this.#approvals) {
+      return { isError: true, text: `Tool ${tool.name} changes something and needs the user's approval, but approvals are not available, so it was not run.` };
+    }
+    const outcome = await this.#approvals.request({
+      tool: tool.name,
+      description: renderApprovalDescription(tool, args),
+      ...(tool.approval?.hint !== undefined ? { hint: tool.approval.hint } : {}),
+      ...(tool.approval?.timeoutMs !== undefined ? { timeoutMs: tool.approval.timeoutMs } : {}),
+    }, signal);
+    switch (outcome) {
+      case 'approved':
+        return undefined;
+      case 'rejected':
+        return { isError: true, text: `The user rejected this action (${tool.name}), so it was not done. Do not try it again; ask what they would like instead.` };
+      case 'timeout':
+        return { isError: true, text: `The user did not decide in time, so ${tool.name} was not done. Do not retry unless the user asks.` };
+      case 'cancelled':
+        return { isError: true, text: `The request was cancelled, so ${tool.name} was not done.` };
+    }
+  }
+}
+
+const MAX_ARG_CHARS = 200;
+
+/** Human-readable description of what is about to happen: the tool's template, or a plain default. */
+export function renderApprovalDescription(tool: ToolRegistration, args: Record<string, unknown>): string {
+  const show = (v: unknown): string => {
+    const text = typeof v === 'string' ? v : JSON.stringify(v) ?? String(v);
+    return text.length > MAX_ARG_CHARS ? `${text.slice(0, MAX_ARG_CHARS)}…` : text;
+  };
+  const template = tool.approval?.description;
+  if (template !== undefined) return template.replace(/\{(\w+)\}/g, (m, key: string) => (key in args ? show(args[key]) : m));
+  const summary = Object.entries(args).map(([k, v]) => `${k}: ${show(v)}`).join(', ');
+  return summary === '' ? `Run ${tool.name}` : `Run ${tool.name} (${summary})`;
 }
 
 function describeHttpFailure(name: string, url: string, timeoutMs: number, err: unknown): string {

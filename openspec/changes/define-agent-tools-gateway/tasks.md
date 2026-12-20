@@ -41,7 +41,7 @@
 - [x] 6.3 Implement `ApprovalBroker` in the service: create a proposal, wait for a decision with timeout, resolve approve/reject/timeout, refuse unknown or already decided ids. Unit-test all outcomes.
 - [x] 6.4 Surface proposals to the user: add an `approval-request` service event (and a matching resolved event) on the SSE stream, and an owner-only decision endpoint on the HTTP server (unauthenticated and non-owner callers refused). Add server tests.
 - [x] 6.5 Show an approve/reject card in the chat page and send the decision. Add or extend a UI test.
-- [ ] 6.6 In the router/extension, make mutation-gated tools wait on the broker and run only on approval; rejection and timeout return a result telling the agent not to retry. Integration tests for approve, reject and timeout.
+- [x] 6.6 In the router/extension, make mutation-gated tools wait on the broker and run only on approval; rejection and timeout return a result telling the agent not to retry. Integration tests for approve, reject and timeout.
 
 ## 7. Agent Session Integration and Feature Flag
 

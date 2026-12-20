@@ -15,7 +15,7 @@ export interface GatewayCoreOptions {
 export interface GatewayCore {
   readonly registry: ToolRegistry;
   readonly tools: readonly ToolRegistration[];
-  call(name: string, args: Record<string, unknown>): Promise<ToolCallResult>;
+  call(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<ToolCallResult>;
 }
 
 export function createGatewayCore(options: GatewayCoreOptions = {}): GatewayCore {
@@ -24,6 +24,6 @@ export function createGatewayCore(options: GatewayCoreOptions = {}): GatewayCore
   return {
     registry,
     tools: [...registry.values()],
-    call: (name, args) => router.call(name, args),
+    call: (name, args, signal) => router.call(name, args, signal),
   };
 }

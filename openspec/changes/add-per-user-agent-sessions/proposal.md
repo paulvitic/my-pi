@@ -1,6 +1,6 @@
 # Proposal
 
-> **First draft, written alongside `define-agent-tools-gateway` so the context is not lost.** The Open Questions in design.md need decisions before this is applied.
+> **Draft, updated after exploration.** Decisions made so far are recorded in design.md; the few remaining open points are listed there.
 
 ## Why
 
@@ -16,16 +16,16 @@ The agent session service hosts **one conversation for the whole service**, owne
 - **One conversation per user.** A session registry maps `userId` to a session host. Each user gets their own session, history, run state, event stream, stop and reset, and approvals. With identity disabled, one implicit local user keeps today's behaviour.
 - **Sessions are created when the user sends their first message** (not at service start), so the owner is known when the session is built. The tools gateway then builds credentialed services for the right user from the first message.
 - **Events and approvals are scoped to their owner.** A user only receives their own events and proposals; only they can decide them. Leakage across users is a tested security property.
-- **Bounded and self-cleaning.** A cap on concurrent sessions and idle eviction free memory and helper processes.
-- **Browser tools, stopgap:** until the always-on connection manager (ADR 006 D11) exists, the browser-control server is attached to **one user's session at a time** (a "browser lease"); other users chat without browser tools and are told why. (See Open Questions: this is the main decision to confirm.)
-- **Running models:** runs of different users may overlap or queue; the draft proposes a simple configurable limit on concurrent runs (see Open Questions).
+- **Bounded.** A cap on concurrent sessions is a safety net. Ordinary sessions are not evicted when idle (they hold only memory and there is no persistence to restore them from).
+- **Browser tools, stopgap:** until the always-on connection manager (ADR 006 D11) exists, the browser-control server is attached to **one user's session at a time** (a "browser lease"), released on that user's "New chat" or after about 30 minutes idle. Other users chat without browser tools and are told why. The connection manager is single-tenant (one port, one pairing code, global commands, proposals and audit log), so it cannot yet tell two users apart.
+- **The local model is exclusive.** The inference server cannot run several sessions in parallel, so an `InferenceGate` lets one run use the local model at a time, first come first served. A user who tries to start a run while another holds it gets a plain "busy, try later" message (not queued). The hold lasts for the whole run, approval waits included.
 
 ### Non-Goals
 
 - The always-on connection manager with browser-control sessions, HTTP transport, per-user pairing and TypeScript migration (ADR 006 D11): a separate, larger change.
 - Showing the pairing code in the web app instead of the console (D7/D11 item 3).
-- Per-user provider settings and the inference queue (ADR 007).
-- Persisting conversations across service restarts.
+- Per-user provider settings, the Anthropic path with the user's own key and spend cap (ADR 007 D8/D9; those users would bypass the gate), showing who currently holds the local model, and per-turn release of the model (spike S4).
+- Persisting conversations (restart still clears every chat) and a conversations list or resume API; the API keeps its shape, with an implicit current chat per user.
 - A user-facing flow to connect third-party accounts.
 
 ## Capabilities
@@ -36,13 +36,14 @@ The agent session service hosts **one conversation for the whole service**, owne
 
 ### Modified Capabilities
 
-- `agent-session-runtime`: "One agent conversation per service" becomes one conversation per user; session creation moves to the user's first message; one run at a time becomes per user. (Delta drafted below; the "browser tools" and "eager start" requirements also change and still need delta text. See design.md.)
-- `chat-http-api`: stream events, read the conversation, stop and reset become per authenticated user. (Delta not yet drafted.)
+- `agent-session-runtime`: one conversation per user; sessions created at the user's first message; browser tools attach to one session at a time; one run at a time per conversation with exclusive use of the local model.
+- `chat-http-api`: send, stream, history, stop and reset are per authenticated user; a message is refused with a distinct "local model busy" answer while another user's run holds the model.
 
 ## Impact
 
 - **Code**: `services/agent-session/src/session-host.ts` (becomes per user), a new session registry, `server.ts` (resolve the user's host per request; scope SSE and `/api/approvals`), `index.ts` (no eager warm-up; browser lease; limits), `tools-gateway` (owner known at session build), chat page (a user without browser tools sees why).
 - **Tests**: server, host, identity and tools-gateway tests gain multi-user cases; new isolation tests.
 - **Docs**: `docs/agent-session-service.md`, `docs/architecture.md` (2b), ADR 006 status note, ADR 008 consequences; a new ADR only if the browser-lease or concurrency decision is architectural.
-- **Related changes**: `surface-browser-tools-availability` (tool-availability status becomes per session; apply after or fold in), `define-agent-tools-gateway` (its documented owner-at-start limitation is lifted here).
+- **Related changes**: `surface-browser-tools-availability` (tool-availability status becomes per session; apply it first, then adapt it here), `define-agent-tools-gateway` (its documented owner-at-start limitation is lifted here).
+- **ADR 007**: D8 says local-model users wait in a shared queue; this change refuses instead ("busy, try later") by decision. Record the deviation in ADR 007 at archive.
 - **Breaking**: with identity enabled, `403 session-owned-by-another-user` goes away (each user has their own). Identity-off behaviour is unchanged.

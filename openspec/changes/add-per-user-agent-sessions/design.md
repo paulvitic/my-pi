@@ -1,6 +1,6 @@
 # Design
 
-> First draft. Items marked **Open** need a decision before apply.
+> Draft. Decisions below were made in exploration; the remaining open points are at the end.
 
 ## Context
 
@@ -17,69 +17,71 @@ Today (`services/agent-session/`):
 
 **Goals:** each authenticated user has an isolated conversation; the session is built once the owner is known; no data crosses between users (events, history, approvals, stop/reset); resource use is bounded; identity-off keeps working as today.
 
-**Non-Goals:** see the proposal (D11 connection manager, pairing in the web app, provider settings and inference queue, persistence).
+**Non-Goals:** see the proposal (D11 connection manager, pairing in the web app, provider settings and the cloud path, who-holds-the-model visibility, persistence).
 
 ## Decisions
 
 ### D1: A session registry of per-user hosts
 
-`SessionRegistry` holds `Map<userId, SessionHost>`. `getOrCreate(userId)` returns the user's host; a host is the existing `SessionHost` with its owner fixed at construction (so `ownerUserId` stops being mutable state). Each host has its own `ApprovalBroker` (so approvals are isolated by construction, not by filtering). With identity off the registry has one host under the implicit user `local`.
+`SessionRegistry` holds `Map<userId, SessionHost>`. `getOrCreate(userId)` returns the user's host; a host is the existing `SessionHost` with its owner fixed at construction (so `ownerUserId` stops being mutable state). Each host has its own `ApprovalBroker`, so approvals are isolated by construction, not by filtering. With identity off the registry has one host under the implicit user `local`.
 
-*Alternative:* a single host that multiplexes users internally. Rejected: it spreads user checks through run state, history and listeners; a host per user makes isolation structural.
+*Alternative:* one host multiplexing users internally. Rejected: it spreads user checks through run state, history and listeners; a host per user makes isolation structural.
 
 ### D2: Create the session at the user's first message
 
-The Pi session is built when a user first sends a message (the registry creates the host; the host creates the session as it already does lazily when not eager). Consequences: no service-start warm-up for users; the tools gateway sees the real owner at build time, lifting the credentialed-service limitation; `GET /api/history` and `GET /api/events` for a user without a session return empty/idle without creating one.
+The Pi session is built when a user first sends a message. The tools gateway then sees the real owner at build time, lifting its credentialed-service limitation. Reading history or opening the event stream for a user without a session returns empty/idle and creates nothing. There is no service-start warm-up for users.
 
-*Alternative:* create on first page load. Rejected: it spawns helper processes for visits that never chat.
+*Alternative:* create on page load. Rejected: it spawns helpers for visits that never chat.
 
 ### D3: Events, history, stop, reset and approvals resolve the caller's host
 
-`server.ts` resolves `registry.get(user.userId)` per request. `/api/events` subscribes to that host (and its broker) only. `POST /api/approvals` decides against the caller's own broker, so "only the owner can decide" becomes "you can only decide your own". An unknown host yields an empty result (events, history) or a not-found (stop/reset/approvals), never another user's data.
+`server.ts` resolves the caller's host per request. `/api/events` subscribes to that host and its broker only. `POST /api/approvals` decides against the caller's own broker. An unknown host yields empty results (events, history) or not-found (stop, reset, approvals), never another user's data. The API keeps its shape: the user's current chat is implicit.
 
-### D4: Limits and eviction
+### D4: Cap, no idle eviction (confirmed direction)
 
-A configurable cap on concurrent sessions (default 8, comfortably above the household size) and idle eviction (default 30 minutes with no run and no connected stream) dispose a host and everything it started. A returning user simply starts a new conversation. **Open:** exact defaults; whether eviction warns the user.
+A configurable cap on concurrent sessions (draft default 8, above the household size) is a safety net; at the cap a new user is told the service is busy. Ordinary sessions are not evicted for idleness: without persistence eviction would only lose chats, and a session without helper processes costs little memory. A restart clears every chat, as today.
 
-### D5: Browser tools while the connection manager is single-session (Open: confirm)
+### D5: Browser tools are attached to one session at a time (decided: lease)
 
-Until D11, only one browser-control child can hold port 8765. Draft: a **browser lease**. The first session that needs browser tools gets the browser-control server; the lease is released when that session ends (reset, eviction, disposal). Other sessions are built without the browser server and the agent is told so for that conversation (the capability map says what is and is not available; see `surface-browser-tools-availability`). The chat page shows a plain notice. The pairing code stays on the console, now printed when the lease is taken instead of at service start.
+The connection manager is single-tenant: one WebSocket port the extension is pinned to, one pairing code, and one global set of pending commands, proposals and audit log with no user or session id. So the browser-control server is attached to **one session at a time**, the first that asks for it (the "browser lease"). It is released when that session resets or ends, or after a long idle (draft: 30 minutes; the holder's chat is lost, because Pi binds MCP servers when a session is built and cannot detach one). Other sessions are built without browser tools; the agent is told so for that conversation and the chat page shows why. The pairing code stays on the console, now printed when the lease is taken; the service prints at start where to look. ADR 006 D11 is the real fix and replaces this.
 
-*Alternatives:* (a) per-user ports plus an extension setting, which needs the extension's configurable URL (ADR 006 D7) and still leaves pairing on the console; (b) do D11 first; (c) first-come lease. Recommended: the lease as a stopgap, D11 as its own change.
+*Alternatives:* per-user ports (needs the extension's configurable URL, ADR 006 D7); do D11 first (large, blocks this change).
 
-### D6: Concurrent runs across users (Open)
+### D6: The local model is exclusive: `InferenceGate` (decided)
 
-Runs of different users can overlap. A local model server may serialize or degrade under concurrency. Draft: a small semaphore on concurrent runs (default 1 for a single local model, configurable), with a "waiting for your turn" event. **Open:** whether to queue at all in this change or leave it to ADR 007's inference queue and allow overlap for now.
+The local inference server cannot run sessions in parallel, and the product documentation says so. An `InferenceGate` admits one run at a time, first come first served. `host.send()` asks the gate before starting a run; if another user's run holds it the message is **refused** with a distinct "local model busy" answer ("busy, try later"; not queued). The hold is released when the run ends, aborts or errors, and spans the whole run including approval waits (bounded by the approval timeout). The gate covers only the model run: gateway tools, the browser tools and reading the conversation are unaffected. A refusal leaves no half-started run and the user's own session untouched. The gate knows its holder, so "who is using it" can be shown later; users on a paid provider (ADR 007) will bypass it once a provider setting exists. Until then every session uses the local model.
+
+*Deviation from ADR 007 D8* (shared queue, users wait): refusing is simpler and honest for a household; a queue can be added later. Per-turn release of the model (spike S4) is left for later.
 
 ### D7: Identity off is the single-user case
 
-`user` is undefined when identity is disabled; the registry maps that to the implicit `local` user. The bearer-token flow is unchanged.
+With identity disabled the registry maps to the implicit `local` user. The bearer-token flow is unchanged.
 
 ### D8: Tools gateway adaptation
 
-`createGatewayExtras` takes the host's fixed owner (`getUserId: () => owner`) and `approvals` is the host's own broker. Credentialed services are now built for the right user on the first message; the "owner known at conversation start" limitation and its console warning for the first conversation go away. Token refresh within a conversation remains a limitation.
+`createGatewayExtras` takes the host's fixed owner (`getUserId`) and the host's own broker. Credentialed services are built for the right user on the first message; the owner-unknown path and its first-conversation console warning go away. Token refresh within a conversation remains a limitation.
 
 ## Risks / Trade-offs
 
-- **[Risk] Cross-user leakage** (SSE, history, approvals) → host-per-user makes it structural; add explicit multi-user tests for every endpoint, including a user with no session.
-- **[Risk] Resource growth** (a session may hold helper processes) → cap and idle eviction; dispose releases the browser lease.
-- **[Risk] Browser lease surprises users** (someone else holds the browser) → plain notice, and the follow-up D11 change removes it.
-- **[Risk] Local model overload** → D6.
-- **[Trade-off] Lazy creation removes the pairing code at service start** → printed when the lease is taken; documented.
+- **[Risk] Cross-user leakage** (SSE, history, approvals) → host-per-user makes it structural; add explicit multi-user tests for every endpoint, including a user with no session and a decision naming another user's proposal.
+- **[Risk] A stuck run holds the model for everyone** → the hold ends with the run; stop works for the holder; approval waits are time-bounded. A server-side maximum run time is a possible addition.
+- **[Risk] The browser lease holder walks away** → released on reset or after the long idle; documented; D11 removes it.
+- **[Trade-off] Refusing instead of queueing** → a busy household sees "try later"; visibility of who holds the model is a later nicety.
+- **[Trade-off] Lazy creation removes the pairing code at service start** → printed when the lease is taken.
 
 ## Migration Plan
 
 1. Land the registry with identity off behaving as today (one `local` host); all existing tests pass.
-2. Switch the server to per-user resolution behind identity; add multi-user tests.
-3. Move to lazy creation, add the browser lease, limits and eviction.
-4. Adapt the tools gateway; update docs and ADR notes.
+2. Switch the server to per-user resolution; add multi-user isolation tests.
+3. Move to lazy creation; add the browser lease and the cap.
+4. Add the `InferenceGate` and the busy answer, and show it on the chat page.
+5. Adapt the tools gateway; update docs and ADR notes.
 
-Rollback: revert the change; sessions return to a single host. No data migration (conversations are in memory).
+Rollback: revert the change; sessions return to a single host. No data migration.
 
 ## Open Questions
 
-1. Browser lease (D5) as the stopgap, or do D11 first / per-user ports?
-2. Concurrent runs (D6): semaphore with a queue message, or allow overlap until ADR 007?
-3. Defaults for the session cap and idle timeout (D4); warn on eviction?
-4. Should a user be able to reconnect to a running session from a second tab or device (yes by design: same host), and should a second tab share the SSE stream (yes)?
-5. Does `surface-browser-tools-availability` get applied first, or is its status event reworked here per session?
+1. Final defaults: session cap (8) and browser-lease idle time (30 minutes); should the page warn before the lease is released?
+2. Should a maximum run time release a stuck model hold automatically?
+3. Order with `surface-browser-tools-availability`: it should be applied first, then its status made per session here (assumed).
+4. Exact status code and wording for "local model busy" (draft: 409 with `error: "model-busy"` and a plain sentence the page shows).

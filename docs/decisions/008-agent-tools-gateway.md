@@ -3,7 +3,7 @@ type: Reference
 title: "ADR 008: Agent Tools Gateway"
 tags: [my-pi]
 status: stable
-generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T17:04:26Z }
+generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T18:48:12Z }
 sources:
   - id: change-design
     resource: ../../openspec/changes/define-agent-tools-gateway/design.md
@@ -82,10 +82,9 @@ There is **no separate gateway layer**. The "tools gateway" is a thin, in-proces
 
 - A faulty in-process tool runs inside the service process. Mitigation: handler errors become error
   results; heavy or risky tools go to standalone services.
-- A remote service's bearer token is fixed for the conversation (no refresh inside it), and a service
-  that needs a credential is available only when the owner is known when the conversation starts
-  (after "New chat", not for the first conversation after a service start). Lazy session creation
-  would lift this.
+- A remote service's bearer token is fixed for the conversation (no refresh inside it). Since
+  `add-per-user-agent-sessions` each user's session is created at their first message with that user
+  as the owner, so a credentialed service is built for the right user from the first message.
 - Invalid configuration adds no gateway tools and is logged; chat and browser tools keep working.
 - Not decided here: the user-facing flow for connecting an account, audit logging of gateway
   approvals, key rotation tooling, and any specific integration.

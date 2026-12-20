@@ -70,3 +70,14 @@ Each conversation SHALL process one run at a time, and across all conversations 
 #### Scenario: Message while another user holds the local model
 - **WHEN** a message arrives while another user's run holds the local model
 - **THEN** it is refused with a distinct "local model busy" indication naming the holder, and no run starts
+
+### Requirement: Browser-tool availability is reported at startup
+The service SHALL determine, when a conversation's session is created (at the user's first message), whether the browser tools became available. If they did not, it SHALL make that known before the agent answers: it SHALL log a message to the console and SHALL expose the status so the chat page can show a notice, including to a page that connects later. When the cause is that the browser-control port is already in use, the message SHALL name the port and say that another browser-control or connection-manager process is probably running.
+
+#### Scenario: Port already in use
+- **WHEN** the browser-control port is held by another process when a user's session is created
+- **THEN** the console message names the port and the likely cause, and the chat page shows that browser tools are unavailable before the agent answers
+
+#### Scenario: Tools available
+- **WHEN** the browser-control server connects normally
+- **THEN** no unavailability notice is shown

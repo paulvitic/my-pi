@@ -3,7 +3,7 @@ type: Runbook
 title: "Agent Session Service"
 tags: [my-pi]
 status: stable
-generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T18:02:01Z }
+generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T18:48:12Z }
 sources:
   - id: service
     resource: ../services/agent-session/src/index.ts
@@ -18,10 +18,9 @@ sources:
 
 # Agent Session Service
 
-A small local service that hosts one agent conversation, built on the Pi SDK, with a plain chat
+A small local service that hosts one agent conversation per signed-in user, built on the Pi SDK, with a plain chat
 page. The agent runs on the model already configured for Pi and can use the browser-control
-tools. It is the first step toward the web product; it is deliberately single-user and
-local-only. Written in TypeScript ([ADR 004](/decisions/004-typescript-as-project-language.md)).
+tools. It is the first step toward the web product; it is deliberately local-only. Written in TypeScript ([ADR 004](/decisions/004-typescript-as-project-language.md)).
 
 ## Running it
 
@@ -31,8 +30,8 @@ pnpm start:agent
 
 This builds the page, then starts the service. The chat page is at http://127.0.0.1:8787.
 
-The console states the model in use and then prints an extension pairing code (the browser tools
-start with the service, and again after "New chat"):
+The console states the model in use. A conversation, and its browser tools, start with the user's first
+message (and again after "New chat"); then the console prints an extension pairing code:
 
 ```
 Model: <provider>/<model>
@@ -40,15 +39,19 @@ Browser extension pairing code: 1a2b3c4d   (enter it in the extension popup, the
 ```
 
 The pairing code is shown only in this console, never on the chat page and never to the agent.
-Enter it in the browser extension's popup, then choose the tab, then open the chat page. See
+Open the chat page, send a first message (for example "hello"), then enter the code in the browser extension's popup and
+choose the tab. Until the extension is paired the agent tells you so if you ask for something in the browser. See
 [Browser Control](/browser-control.md) for loading and pairing the extension.
 
 **Limitation:** every conversation starts its own browser-control process, so the pairing code
-changes after "New chat" and at every service start; enter the new code each time. (A stable code
+changes after "New chat" and with every new conversation; enter the new code each time. (A stable code
 needs a small change to the browser-control server; see the change's design notes.)
 
 Only one browser-control server can run at a time, because the extension connects to a fixed port
-(8765). Stop any other one, such as a Pi session using the browser-control tools, first.
+(8765). **With several people on the service, only one conversation at a time has the browser tools**: the first
+conversation that starts keeps them until its owner starts a new chat or the service stops. Another conversation runs
+without browser tools and says so on the chat page. Stop any other browser-control process, such as a Pi session using
+the browser-control tools or a standalone `pnpm dev:server`, first.
 
 ## Configuration
 
@@ -63,7 +66,8 @@ Environment variables, all optional:
 | `AGENT_SESSION_PI_DIR` | Pi's agent directory | Read only, for model definitions and the default model |
 | `ENABLE_TOOLS_GATEWAY` | off | `true` registers the [tools gateway](#tools-gateway) tools in every conversation |
 | `TOOLS_GATEWAY_CONFIG` | `tools-gateway.config.yaml` next to the service | The gateway's tool registry |
-| `CREDENTIAL_ENCRYPTION_KEY` | unset | 32-byte key (base64 or hex) for stored per-user tool credentials; needs identity on
+| `CREDENTIAL_ENCRYPTION_KEY` | unset | 32-byte key (base64 or hex) for stored per-user tool credentials; needs identity on |
+| `MAX_RUN_MS` | 1200000 (20 minutes) | A run longer than this is stopped, as if the user pressed stop, and the model is released |
 
 If no usable model is configured, the service refuses to start and says why. If another
 browser-control server already holds the extension port (for example a running Pi session), the
@@ -87,9 +91,17 @@ browser tools are reported unavailable and plain conversation still works; set
 - Passkey login is available behind `IDENTITY_ENABLED=true` (off by default): with it on,
   protected endpoints require a bearer token issued through the WebAuthn flow and each run is
   attributed to its authenticated user. See [Identity Service docs](/identity-service.md).
-- Conversations are held in memory only; beyond the optional identity login above there is no
-  second user, no queue for the model, no provider keys, no TLS and no remote access. Those
-  belong to later work.
+- **Each signed-in user has their own conversation** (with identity off there is one, for the implicit local user): their
+  own history, event stream, stop, new chat and approvals. Nothing crosses between users, and a user who only loads the
+  page starts nothing. Conversations are held in memory only; a restart clears them.
+- **The local model serves one person at a time.** The inference server cannot run several sessions in parallel, so only
+  one run at a time uses it, first come first served. If someone else is using it, your message is not sent and the page
+  says who is, for example "Alice is using the local model right now. It can serve one person at a time, so please try
+  again in a moment." Nothing is queued. The model is held for the whole run, including time spent waiting for an approval,
+  and a run that goes on longer than `MAX_RUN_MS` is stopped automatically. Reading your conversation and starting a new
+  chat still work while someone else holds the model. (Users of a paid model with their own key will not be limited this
+  way once that exists, [ADR 007](/decisions/007-inference-routing-provider-keys-and-privacy.md).)
+- Beyond that there is no queue for the model, no provider keys, no TLS and no remote access. Those belong to later work.
 
 ## Tools gateway
 

@@ -4,7 +4,7 @@ title: "Quick Start: Running my-pi Services"
 description: How to start all my-pi services and database containers for local development
 tags: [my-pi, development, docker, postgres]
 status: stable
-generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T18:01:36Z }
+generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T18:48:25Z }
 sources:
   - id: package-json
     resource: ../package.json
@@ -57,10 +57,11 @@ pnpm start:agent
 Then:
 
 1. Open http://127.0.0.1:8787
-2. For browser control, load the extension (see [Browser Control](/browser-control.md)), enter the pairing code the service printed on its console in the extension popup, and choose the tab to use.
-3. After **New chat** the service restarts its browser-control server, so the pairing code changes. Enter the new code.
+2. Send a first message, for example "hello". The conversation (and its browser tools) start now, and the service console prints a pairing code.
+3. For browser control, load the extension (see [Browser Control](/browser-control.md)), enter that code in the extension popup, and choose the tab to use.
+4. After **New chat** the service restarts its browser-control server for the next conversation, so the pairing code changes. Enter the new code.
 
-Conversations are kept in memory only. See [Agent Session Service](/agent-session-service.md) for configuration.
+Each signed-in user has their own conversation, kept in memory only. Only one conversation at a time has the browser tools, and only one person at a time can use the local model: if someone else is using it, the page says who and asks you to try again in a moment. See [Agent Session Service](/agent-session-service.md) for configuration.
 
 ## 2. Chat with sign-in (identity)
 
@@ -137,6 +138,7 @@ See [Browser Control](/browser-control.md) for the safety model.
 |----------|---------|---------|
 | `PORT` | 8787 | Chat page port on loopback (`0` picks a free one) |
 | `BROWSER_CONTROL_PORT` | 8765 | Browser-control server port (the extension expects 8765) |
+| `MAX_RUN_MS` | 1200000 | A run longer than this (milliseconds) is stopped automatically |
 | `AGENT_SESSION_MODEL` | Pi's default | Model as `provider/model-id` |
 | `IDENTITY_ENABLED` | false | Require passkey sign-in (needs `DATABASE_URL`) |
 | `DATABASE_URL` | none | Postgres connection string for identity |

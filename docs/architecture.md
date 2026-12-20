@@ -3,7 +3,7 @@ type: Reference
 title: "Architecture Overview"
 tags: [my-pi]
 status: stable
-generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T16:52:20Z }
+generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T18:48:12Z }
 sources:
   - id: identity-service-doc
     resource: /identity-service.md
@@ -104,7 +104,8 @@ An AI agent platform composed of specialized services that work together to prov
 See the [runbook](/agent-session-service.md).
 
 **Responsibilities:**
-- Run one in-memory conversation for one hard-coded user, on the model already configured for Pi
+- Run one in-memory conversation per signed-in user (one implicit user when identity is off), on the model already configured for Pi; a conversation's session starts at that user's first message
+- Let one run at a time use the local model (first come first served; others are told who has it), and stop runs that go on too long
 - Give the agent only the browser-control tools (no shell or file tools) and a service-defined prompt
 - Serve a local HTTP/SSE API and a chat page, protected against requests from other web pages
 - Start the Connection Manager's MCP server as a child process of each conversation and print its
@@ -113,7 +114,7 @@ See the [runbook](/agent-session-service.md).
 **Current Status:** ✅ Implemented (local only; optional passkey login behind `IDENTITY_ENABLED=true`,
 off by default — see [Identity Service](/identity-service.md); no queue, provider keys or remote
 access). Each conversation starts its own Connection Manager process, so the pairing code
-changes per conversation. The always-on, session-scoped redesign is recorded as a decision and
+changes per conversation, and only one conversation at a time can have the browser tools (the extension is fixed to one port). The always-on, session-scoped redesign is recorded as a decision and
 direction ([ADR 006](/decisions/006-identity-tenancy-and-browser-control-sessions.md), D11), not built.
 
 **Technology:** TypeScript on Node.js (native type stripping), Pi SDK, `node:http`; chat page in

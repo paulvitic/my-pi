@@ -2,6 +2,16 @@
 
 ## 2026-12-20
 
+* **Update**: For `add-per-user-agent-sessions`. [Agent Session Service](/agent-session-service.md),
+  [Architecture](/architecture.md) 2b and [Quick Start](/quick-start.md) now describe one conversation per signed-in user,
+  sessions (and the pairing code) starting at the first message, one conversation at a time with the browser tools, and the
+  local model serving one person at a time (refused with the holder's name, whole-run hold, `MAX_RUN_MS`).
+  [ADR 007](/decisions/007-inference-routing-provider-keys-and-privacy.md) records that this refuses instead of queueing;
+  its earlier human verification no longer covers the edited text. [ADR 008](/decisions/008-agent-tools-gateway.md)
+  consequences updated (credentialed services are built for the right user from the first message).
+
+## 2026-12-20
+
 * **Update**: [Troubleshooting](/troubleshooting.md) gained "The assistant says it cannot use my browser" (a second
   browser-control process holds port 8765, so the agent session service's own server cannot start) and the port-in-use
   message is now one plain line. [Quick Start](/quick-start.md) warns not to run a standalone connection manager next to the

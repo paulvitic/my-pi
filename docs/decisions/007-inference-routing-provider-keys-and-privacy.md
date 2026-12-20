@@ -3,8 +3,7 @@ type: Reference
 title: "ADR 007: Inference Routing, Provider Keys and Privacy Tiers"
 tags: [my-pi]
 status: stable
-generated: { by: pi/claude-opus-4-6, at: 2026-12-19T12:03:59Z }
-verified: { by: human:paul, at: 2026-12-19T12:03:59Z }
+generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T18:48:12Z }
 sources:
   - id: change-design
     resource: ../../openspec/changes/platform-foundations-decisions/design.md
@@ -83,6 +82,14 @@ Privacy-tier rules:
   large and agent loops repeat it. The cap is enforced server-side before a cloud request is
   issued.
 
+### Implementation note: local model use today (add-per-user-agent-sessions)
+
+The service as built differs from D8's shared queue for now, by decision: only one run at a time may use the local
+model, first come first served, and a second user is **refused** ("busy, try later", naming who is using it) instead of
+being queued. The hold lasts for a whole run, approval waits included, and a run is stopped after a maximum run time
+(default 20 minutes). Rationale: one GPU cannot serve sessions in parallel and this is internal family use. A queue, the
+per-turn release (spike S4) and the cloud path that bypasses the gate remain as described above.
+
 ## Consequences
 
 ### Positive
@@ -114,6 +121,7 @@ Privacy-tier rules:
 
 ## Review History
 
+- **2026-12-20:** Added the implementation note (refuse instead of queue; hold per run). The earlier human verification covered the text before this note and needs re-confirming.
 - **2026-12-19:** Created from the `platform-foundations-decisions` change design (D8–D9).
   D8 shape Accepted, scheduling Proposed pending S4; D9 Proposed, browser-held-key
   alternative to be evaluated before any storage commitment.

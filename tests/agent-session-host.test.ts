@@ -498,55 +498,76 @@ test('a failed warm-up is reported, and the first message retries', async () => 
 });
 
 // ---------------------------------------------------------------------------
-// Task 5.1: Session scoping — conversation ownership and cross-user rejection
+// One conversation per user: owner fixed at construction, own approvals, shared model gate
 
-test('first send claims conversation ownership when userId is provided', async () => {
-  const { host } = setup(async (_text, s) => { s.messages.push({ role: 'assistant', content: [{ type: 'text', text: 'ok' }] }); });
-  assert.equal(host.ownerUserId, undefined);
-  host.send('hello', 'user-alice');
-  await host.whenIdle();
-  assert.equal(host.ownerUserId, 'user-alice');
-  assert.equal(host.lastUserId, 'user-alice');
-});
+import { InferenceGate } from '../services/agent-session/src/inference-gate.ts';
+import type { SessionContext } from '../services/agent-session/src/types.ts';
 
-test('reset by same user succeeds and keeps ownership', async () => {
-  const { host } = setup(async (_text, s) => { s.messages.push({ role: 'assistant', content: [{ type: 'text', text: 'ok' }] }); });
-  host.send('hello', 'user-alice');
-  await host.whenIdle();
-  assert.equal(host.reset('user-alice'), 'ok');
-  assert.equal(host.ownerUserId, 'user-alice');
-});
+const okScript: FakeSession['script'] = async (_t, s) => { s.messages.push({ role: 'assistant', content: [{ type: 'text', text: 'ok' }] }); };
 
-test('reset by different user is rejected with forbidden', async () => {
-  const { host } = setup(async (_text, s) => { s.messages.push({ role: 'assistant', content: [{ type: 'text', text: 'ok' }] }); });
-  host.send('hello', 'user-alice');
-  await host.whenIdle();
-  assert.equal(host.reset('user-bob'), 'forbidden');
-  // Ownership unchanged.
-  assert.equal(host.ownerUserId, 'user-alice');
-});
+function hostFor(owner: string | undefined, gate: InferenceGate | undefined, session: FakeSession, extra: Record<string, unknown> = {}) {
+  const contexts: SessionContext[] = [];
+  const host = new SessionHost(async (ctx) => { contexts.push(ctx); return session; }, {
+    ...(owner !== undefined ? { owner, ownerName: owner.toUpperCase() } : {}),
+    ...(gate ? { gate } : {}),
+    ...extra,
+  });
+  return { host, contexts };
+}
 
-test('reset without userId (identity disabled) always succeeds', async () => {
-  const { host } = setup(async (_text, s) => { s.messages.push({ role: 'assistant', content: [{ type: 'text', text: 'ok' }] }); });
-  host.send('hello', 'user-alice');
+test('the owner is fixed at construction and never changed by who sends or resets', async () => {
+  const s = new FakeSession(); s.script = okScript;
+  const { host } = hostFor('alice', undefined, s);
+  assert.equal(host.ownerUserId, 'alice');
+  host.send('hello', 'someone-else');
   await host.whenIdle();
-  // No userId passed — identity disabled path, no ownership check.
+  assert.equal(host.ownerUserId, 'alice');
+  assert.equal(host.lastUserId, 'someone-else');
   assert.equal(host.reset(), 'ok');
+  assert.equal(host.ownerUserId, 'alice');
 });
 
-test('send by a second user does not change ownership but still runs', async () => {
-  const { host } = setup(async (_text, s) => { s.messages.push({ role: 'assistant', content: [{ type: 'text', text: 'ok' }] }); });
-  host.send('hello', 'user-alice');
+test('the session is built for the owner with the conversation\'s own approval channel', async () => {
+  const s = new FakeSession(); s.script = okScript;
+  const { host, contexts } = hostFor('alice', undefined, s);
+  assert.equal(contexts.length, 0, 'nothing is created until the first message');
+  host.send('hi');
   await host.whenIdle();
-  assert.equal(host.ownerUserId, 'user-alice');
-  // A different user sends a message — it runs (the spec only restricts *new conversations*,
-  // not continued messages in the same conversation).
-  const result = host.send('hi from bob', 'user-bob');
-  assert.equal(result.ok, true);
-  await host.whenIdle();
-  // Ownership stays with alice; lastUserId reflects the most recent sender.
-  assert.equal(host.ownerUserId, 'user-alice');
-  assert.equal(host.lastUserId, 'user-bob');
+  assert.equal(contexts.length, 1);
+  assert.equal(contexts[0]!.userId, 'alice');
+  assert.equal(contexts[0]!.approvals, host.approvals);
+  const noOwner = hostFor(undefined, undefined, Object.assign(new FakeSession(), { script: okScript }));
+  noOwner.host.send('hi');
+  await noOwner.host.whenIdle();
+  assert.equal(noOwner.contexts[0]!.userId, null);
+});
+
+test('approval proposals reach only this conversation\'s listeners, and only its owner\'s decisions count', async () => {
+  const a = hostFor('alice', undefined, new FakeSession()).host;
+  const b = hostFor('bob', undefined, new FakeSession()).host;
+  const seenA: ServiceEvent[] = [];
+  const seenB: ServiceEvent[] = [];
+  a.subscribe((e) => seenA.push(e));
+  b.subscribe((e) => seenB.push(e));
+  const waiting = a.approvals.request({ tool: 't', description: 'Do it', timeoutMs: 5000 });
+  const id = a.approvals.pending()[0]!.id;
+  assert.deepEqual(seenA.map((e) => e.type), ['approval-request']);
+  assert.deepEqual(seenB, []);
+  assert.deepEqual(a.pendingApprovals().map((e) => e.type), ['approval-request']);
+  assert.deepEqual(b.pendingApprovals(), []);
+  assert.equal(b.decideApproval(id, 'approve'), 'unknown', 'bob cannot decide alice\'s proposal');
+  assert.equal(a.approvals.pending().length, 1);
+  assert.equal(a.decideApproval(id, 'approve'), 'ok');
+  assert.equal(await waiting, 'approved');
+  assert.deepEqual(seenA.map((e) => e.type), ['approval-request', 'approval-resolved']);
+});
+
+test('a new conversation cancels proposals still waiting in it', async () => {
+  const s = new FakeSession();
+  const { host } = hostFor('alice', undefined, s);
+  const waiting = host.approvals.request({ tool: 't', description: 'd', timeoutMs: 5000 });
+  assert.equal(host.reset(), 'ok');
+  assert.equal(await waiting, 'cancelled');
 });
 
 test('a session with a tools status tells the page when the conversation starts, before any message, and says so once', async () => {
@@ -573,4 +594,107 @@ test('a session with a tools status tells the page when the conversation starts,
   await host.warmUp();
   assert.deepEqual(events, [{ type: 'tools-status', available: true }], 'a new conversation reports its own status');
   assert.deepEqual(host.toolsStatus(), { available: true });
+});
+
+// ---------------------------------------------------------------------------
+// The local model serves one run at a time (design D6) and a stuck run is stopped (D6c)
+
+const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 15));
+
+test('a second user is refused while another user\'s run holds the model, with the holder named; it is free again afterwards', async () => {
+  const gate = new InferenceGate();
+  const sa = new FakeSession(); sa.script = () => sa.hold();
+  const sb = new FakeSession(); sb.script = okScript;
+  const a = hostFor('alice', gate, sa).host;
+  const b = hostFor('bob', gate, sb).host;
+  assert.deepEqual(a.send('hello'), { ok: true });
+  await settle();
+  const refused = b.send('me too');
+  assert.equal(refused.ok, false);
+  assert.ok(!refused.ok && refused.reason === 'model-busy' && refused.holder.displayName === 'ALICE');
+  assert.equal(b.state, 'idle', 'bob\'s conversation is unchanged and no run started');
+  assert.equal(sb.messages.length, 0);
+  // bob can still read his conversation and reset it while alice holds the model
+  assert.deepEqual(b.history(), []);
+  assert.equal(b.reset(), 'ok');
+  sa.finish();
+  await a.whenIdle();
+  assert.equal(b.send('now?').ok, true);
+  await b.whenIdle();
+  assert.equal(gate.current(), undefined, 'released when bob\'s run ended');
+});
+
+test('the model is released when the holder stops the run or the run fails', async () => {
+  const gate = new InferenceGate();
+  const s1 = new FakeSession(); s1.script = () => s1.hold();
+  const a = hostFor('alice', gate, s1).host;
+  a.send('hi');
+  assert.equal(gate.current()?.displayName, 'ALICE');
+  await settle();
+  await a.stop();
+  await a.whenIdle();
+  assert.equal(gate.current(), undefined);
+
+  const s2 = new FakeSession(); s2.script = async () => { throw new Error('model exploded'); };
+  const b = hostFor('bob', gate, s2).host;
+  b.send('hi');
+  await b.whenIdle();
+  assert.equal(gate.current(), undefined);
+});
+
+test('the model stays held while a run waits for an approval', async () => {
+  const gate = new InferenceGate();
+  const s = new FakeSession();
+  const a = hostFor('alice', gate, s).host;
+  s.script = async () => { await a.approvals.request({ tool: 't', description: 'd', timeoutMs: 5000 }); };
+  a.send('do it');
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(a.approvals.pending().length, 1);
+  assert.equal(gate.current()?.displayName, 'ALICE');
+  assert.equal(hostFor('bob', gate, new FakeSession()).host.send('x').ok, false);
+  a.decideApproval(a.approvals.pending()[0]!.id, 'approve');
+  await a.whenIdle();
+  assert.equal(gate.current(), undefined);
+});
+
+test('a run that goes on too long is stopped, the model is released and the conversation stays usable', async () => {
+  const gate = new InferenceGate();
+  const stuck = new FakeSession(); stuck.script = () => stuck.hold();
+  const { host } = hostFor('alice', gate, stuck, { maxRunMs: 60 });
+  const events: ServiceEvent[] = [];
+  host.subscribe((e) => events.push(e));
+  host.send('hang forever');
+  await host.whenIdle();
+  assert.equal(stuck.abortCalls, 1, 'the run was aborted like a stop');
+  assert.equal(gate.current(), undefined);
+  assert.equal(host.state, 'idle');
+  assert.ok(events.some((e) => e.type === 'error' && /took too long/.test(e.message)), JSON.stringify(events));
+  assert.deepEqual(events.at(-1), { type: 'run-end', aborted: true });
+  const bob = hostFor('bob', gate, Object.assign(new FakeSession(), { script: okScript })).host;
+  assert.equal(bob.send('x').ok, true, 'another user can proceed');
+  await bob.whenIdle();
+  stuck.script = okScript;
+  assert.equal(host.send('again').ok, true, 'the same conversation accepts a new message');
+  await host.whenIdle();
+});
+
+test('a run that ignores the abort is given up on after a grace period so the model is not held for good', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const gate = new InferenceGate();
+  const never = new FakeSession();
+  never.script = () => new Promise<void>(() => {});
+  never.abort = async () => { never.abortCalls++; };
+  const { host } = hostFor('alice', gate, never, { maxRunMs: 1000 });
+  const events: ServiceEvent[] = [];
+  host.subscribe((e) => events.push(e));
+  host.send('hang');
+  await Promise.resolve();
+  t.mock.timers.tick(1000);
+  assert.equal(host.state, 'running', 'still waiting for the abort');
+  t.mock.timers.tick(5000);
+  assert.equal(host.state, 'idle');
+  assert.equal(gate.current(), undefined);
+  assert.deepEqual(events.at(-1), { type: 'run-end', aborted: true });
+  never.script = okScript;
+  assert.equal(host.send('later').ok, true, 'a later run is not ended by the abandoned one');
 });

@@ -1,16 +1,22 @@
 /**
- * Owns the single conversation: run state, one run at a time, stop, reset, history, and the
+ * Owns one user's conversation: run state, one run at a time, stop, reset, history, and the
  * translation of raw SDK session events into the service's small event set (design D4/D7).
  *
  * It depends only on `AgentSessionLike`/`SessionFactory`, so it is tested with a fake session.
  */
 
+import { ApprovalBroker, type ApprovalEvent, type DecideResult, type Proposal } from './tools-gateway/approval-broker.ts';
+import { InferenceGate, type GateHolder, type GateLease } from './inference-gate.ts';
 import type { AgentSessionLike, HistoryEntry, RawSessionEvent, ServiceEvent, SessionFactory, ToolsStatus } from './types.ts';
 
 export type HostState = 'idle' | 'running';
-export type SendResult = { readonly ok: true } | { readonly ok: false; readonly reason: 'busy' | 'empty' };
+export type SendResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: 'busy' | 'empty' }
+  /** Another user's run holds the local model; `holder` says who. */
+  | { readonly ok: false; readonly reason: 'model-busy'; readonly holder: GateHolder };
 export type StopResult = 'stopped' | 'idle';
-export type ResetResult = 'ok' | 'busy' | 'forbidden';
+export type ResetResult = 'ok' | 'busy';
 export type HostListener = (event: ServiceEvent) => void;
 
 /**
@@ -22,6 +28,20 @@ export function canonicalToolName(name: string): string {
   if (prefix !== 'mcp' || server === undefined || tool.length === 0) return name;
   return `mcp__${server.replaceAll('_', '-')}__${tool.join('__').replaceAll('_', '-')}`;
 }
+
+/** The service event for a proposal waiting for the user's decision. */
+export function approvalRequestEvent(p: Proposal): ServiceEvent {
+  return { type: 'approval-request', id: p.id, tool: p.tool, description: p.description, ...(p.hint !== undefined ? { hint: p.hint } : {}), timeoutMs: p.timeoutMs };
+}
+
+export function approvalServiceEvent(e: ApprovalEvent): ServiceEvent {
+  return e.type === 'requested' ? approvalRequestEvent(e.proposal) : { type: 'approval-resolved', id: e.id, outcome: e.outcome };
+}
+
+/** Longest a run may last before the service stops it (design D6c). */
+export const DEFAULT_MAX_RUN_MS = 20 * 60_000;
+/** After asking a stuck run to abort, how long before the host gives up waiting for it. */
+const ABORT_GRACE_MS = 5_000;
 
 /** Tool names that wait for the user's decision in the browser extension. */
 const APPROVAL_TOOL = /^mcp__browser-control__propose-/;
@@ -61,8 +81,14 @@ export interface HostOptions {
    * after each reset, instead of at the first message.
    */
   readonly eager?: boolean;
-  /** Called when a conversation ends (reset or shutdown), so things tied to it can be cancelled. */
-  readonly onConversationEnd?: () => void;
+  /** The conversation owner (a user id), fixed for the host's life. Absent when identity is off. */
+  readonly owner?: string;
+  /** The owner's display name, shown to others when this user holds the local model. */
+  readonly ownerName?: string;
+  /** Shared by all hosts: only one run at a time uses the local model. A host without one is not gated. */
+  readonly gate?: InferenceGate;
+  /** Maximum run time; a longer run is stopped. Default 20 minutes. */
+  readonly maxRunMs?: number;
   /** Called when a background (eager) session start fails; the next message retries. */
   readonly onStartError?: (err: unknown) => void;
 }
@@ -71,7 +97,15 @@ export class SessionHost {
   private readonly factory: SessionFactory;
   private readonly eager: boolean;
   private readonly onStartError: (err: unknown) => void;
-  private readonly onConversationEnd: () => void;
+  private readonly gate: InferenceGate | undefined;
+  private readonly maxRunMs: number;
+  private readonly ownerName: string;
+  private lease: GateLease | undefined;
+  private runTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Identifies the current run, so a run that was given up on cannot end a later one. */
+  private runId = 0;
+  /** Approval proposals of this conversation; they are shown only to its owner. */
+  readonly approvals = new ApprovalBroker();
   private creating: Promise<AgentSessionLike> | undefined;
   /** Bumped by every reset, so a session created for an abandoned conversation is not kept. */
   private generation = 0;
@@ -85,8 +119,8 @@ export class SessionHost {
   private reportedError = false;
   /** User id of the most recent send, when identity is enabled (audit attribution, task 5.2). */
   lastUserId: string | undefined;
-  /** User id that owns the current conversation. Set on first send/reset when identity is enabled. */
-  ownerUserId: string | undefined;
+  /** User id that owns this conversation (fixed at construction). Undefined when identity is off. */
+  readonly ownerUserId: string | undefined;
   /** Disposal of earlier sessions still in progress; a new session waits for it (helper processes hold ports). */
   private disposing: Promise<unknown> = Promise.resolve();
   private currentToolsStatus: ToolsStatus | undefined;
@@ -95,7 +129,12 @@ export class SessionHost {
     this.factory = factory;
     this.eager = options.eager === true;
     this.onStartError = options.onStartError ?? (() => {});
-    this.onConversationEnd = options.onConversationEnd ?? (() => {});
+    this.ownerUserId = options.owner;
+    this.ownerName = options.ownerName ?? 'Someone';
+    this.gate = options.gate;
+    this.maxRunMs = options.maxRunMs ?? DEFAULT_MAX_RUN_MS;
+    // Proposals reach the page through the conversation's own event stream.
+    this.approvals.subscribe((e) => this.emit(approvalServiceEvent(e)));
   }
 
   /** Starts the session in the background so its helpers (browser tools) are ready before the first message. */
@@ -137,20 +176,26 @@ export class SessionHost {
 
   /**
    * Starts a run in the background; returns immediately. Use `whenIdle()` to await it.
-   * When identity is enabled the server passes the authenticated user's id here; it is
-   * recorded for audit attribution (task 5.2) but does not change run behavior yet.
+   * `userId` is recorded for audit attribution. A run needs the local model, which only one run
+   * at a time may use across all users: when another user holds it the message is refused (not
+   * queued) and the result says who holds it.
    */
   send(text: string, userId?: string): SendResult {
     if (this.runState === 'running') return { ok: false, reason: 'busy' };
     const message = text.trim();
     if (!message) return { ok: false, reason: 'empty' };
+    if (this.gate) {
+      const lease = this.gate.tryAcquire({ key: this.ownerUserId ?? 'local', displayName: this.ownerName });
+      if (!lease.ok) return { ok: false, reason: 'model-busy', holder: lease.holder };
+      this.lease = lease;
+    }
     this.lastUserId = userId;
-    // First message claims conversation ownership when identity is enabled.
-    if (userId !== undefined && this.ownerUserId === undefined) this.ownerUserId = userId;
     this.runState = 'running';
     this.aborting = false;
     this.reportedError = false;
-    this.current = this.run(message);
+    const id = ++this.runId;
+    this.runTimer = setTimeout(() => this.onRunTimeout(id), this.maxRunMs);
+    this.current = this.run(message, id);
     return { ok: true };
   }
 
@@ -159,7 +204,34 @@ export class SessionHost {
     while (this.current) await this.current;
   }
 
-  private async run(message: string): Promise<void> {
+  /** A run went on too long: stop it as if the user had pressed stop, and tell them (design D6c). */
+  private onRunTimeout(id: number): void {
+    if (this.runState !== 'running' || this.runId !== id) return;
+    this.aborting = true;
+    this.emit({ type: 'error', message: 'That took too long, so I stopped it.' });
+    void this.session?.abort().catch(() => undefined);
+    // If the run does not wind down after the abort, give up waiting so the model is not held for good.
+    const stuck = this.current;
+    setTimeout(() => {
+      if (this.runState === 'running' && this.runId === id && this.current === stuck) this.finishRun(true);
+    }, ABORT_GRACE_MS);
+  }
+
+  /** Ends the run bookkeeping exactly once: state, timer, the model, and the run-end event. */
+  private finishRun(aborted: boolean): void {
+    if (this.runState !== 'running') return;
+    this.runId++;
+    if (this.runTimer) clearTimeout(this.runTimer);
+    this.runTimer = undefined;
+    this.lease?.release();
+    this.lease = undefined;
+    this.runState = 'idle';
+    this.aborting = false;
+    this.current = undefined;
+    this.emit({ type: 'run-end', aborted });
+  }
+
+  private async run(message: string, id: number): Promise<void> {
     this.emit({ type: 'run-start' });
     try {
       const session = await this.ensureSession();
@@ -172,11 +244,7 @@ export class SessionHost {
     } catch (err) {
       if (!this.aborting) this.emit({ type: 'error', message: friendlyError(err) });
     } finally {
-      const aborted = this.aborting;
-      this.runState = 'idle';
-      this.aborting = false;
-      this.current = undefined;
-      this.emit({ type: 'run-end', aborted });
+      if (this.runId === id) this.finishRun(this.aborting);
     }
   }
 
@@ -193,7 +261,7 @@ export class SessionHost {
   private async createSession(): Promise<AgentSessionLike> {
     await this.disposing;
     const generation = this.generation;
-    const session = await this.factory();
+    const session = await this.factory({ userId: this.ownerUserId ?? null, approvals: this.approvals });
     if (generation !== this.generation) {
       // The conversation was reset while this session was starting: discard it and start again.
       this.disposing = Promise.all([this.disposing, Promise.resolve(session.dispose()).catch(() => undefined)]);
@@ -259,27 +327,18 @@ export class SessionHost {
     return 'stopped';
   }
 
-  /**
-   * Starts a new conversation. Rejected while a run is active.
-   * When `userId` is provided and the conversation already has an owner, the request is
-   * rejected with 'forbidden' if the userId does not match (task 5.1 session scoping).
-   */
-  reset(userId?: string): ResetResult {
+  /** Starts a new conversation in this user's own session. Rejected while a run is active. */
+  reset(): ResetResult {
     if (this.runState === 'running') return 'busy';
-    // Session scoping: if identity is enabled and someone else owns the conversation, reject.
-    if (userId !== undefined && this.ownerUserId !== undefined && userId !== this.ownerUserId) {
-      return 'forbidden';
-    }
     this.generation++;
     this.warned = false;
     this.dropSession();
-    if (userId !== undefined) this.ownerUserId = userId;
     if (this.eager) void this.warmUp();
     return 'ok';
   }
 
   private dropSession(): void {
-    try { this.onConversationEnd(); } catch { /* cleanup must not block a reset */ }
+    this.approvals.cancelAll();
     this.unsubscribe?.();
     this.unsubscribe = undefined;
     const session = this.session;
@@ -307,6 +366,16 @@ export class SessionHost {
       }
     }
     return out;
+  }
+
+  /** Decides one of this conversation's waiting proposals. */
+  decideApproval(id: string, decision: 'approve' | 'reject'): DecideResult {
+    return this.approvals.decide(id, decision);
+  }
+
+  /** The conversation's waiting proposals as service events, for a page that connects late. */
+  pendingApprovals(): ServiceEvent[] {
+    return this.approvals.pending().map(approvalRequestEvent);
   }
 
   /** Stops any run and releases the session (service shutdown). */

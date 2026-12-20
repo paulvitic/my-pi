@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines how the agent session service gives each authenticated user an isolated in-memory conversation: when sessions are created, what is scoped to the user, how many may exist, how the exclusive local model is shared, and how the browser tools are attached while the connection manager serves one browser session at a time.
+Defines how the agent session service gives each authenticated user an isolated in-memory conversation: when sessions are created, what is scoped to the user, how the exclusive local model is shared and who is told about it, and how the browser tools behave while the connection manager serves one browser session at a time.
 
 ## ADDED Requirements
 
@@ -50,21 +50,17 @@ Events, history, stop and reset, and approval proposals and decisions SHALL be s
 - **WHEN** a request without a valid token reaches a conversation endpoint
 - **THEN** it is rejected and no conversation is created or read
 
-### Requirement: The number of sessions is capped
-
-The service SHALL limit the number of concurrent sessions. Sessions SHALL NOT be ended for idleness, except the one holding the browser tools (see below).
-
-#### Scenario: Cap reached
-- **WHEN** the session limit is reached and a new user sends a first message
-- **THEN** the user is told the service is busy and no session is created
-
 ### Requirement: The local model serves one run at a time
 
-Because the local inference server cannot run sessions in parallel, the service SHALL allow only one run at a time to use the local model across all users, first come first served. A message that would start a run while another user's run holds the model SHALL be refused with a distinct "local model busy, try later" answer and SHALL NOT be queued. The hold SHALL last from the start to the end of the run, including time spent waiting for an approval, and SHALL be released when the run finishes, is stopped or fails.
+Because the local inference server cannot run sessions in parallel, the service SHALL allow only one run at a time to use the local model across all users, first come first served. A message that would start a run while another user's run holds the model SHALL be refused, not queued, with a distinct "local model busy, try later" answer that names the user who holds the model and says briefly why only one person can use it at a time. The hold SHALL last from the start to the end of the run, including time spent waiting for an approval, and SHALL be released when the run finishes, is stopped or fails.
 
 #### Scenario: Second user refused while the model is in use
 - **WHEN** user A's run is active and user B sends a message
 - **THEN** B's message is refused with the "local model busy" answer, B's conversation is unchanged, and A's run continues
+
+#### Scenario: The refused user is told who holds it
+- **WHEN** B is refused because A's run holds the model
+- **THEN** the answer names A by display name and the chat page shows it in plain words
 
 #### Scenario: Model free again
 - **WHEN** A's run ends and B sends a message
@@ -75,28 +71,40 @@ Because the local inference server cannot run sessions in parallel, the service 
 - **THEN** B is refused until A's run ends
 
 #### Scenario: Release on stop or failure
-- **WHEN** the holder stops the run or it fails
+- **WHEN** the holder stops the run, it fails, or it is stopped for taking too long
 - **THEN** the model is released
 
 #### Scenario: Other actions are unaffected
 - **WHEN** another user holds the model
 - **THEN** a user can still read their history, open the event stream, reset their conversation, and use tools that do not call the model
 
-### Requirement: Browser tools attach to one session at a time
+### Requirement: A run that takes too long is stopped
 
-Until the connection manager can route browser sessions by user, the service SHALL attach the browser-control tools to at most one user's session at a time. A session that cannot get them SHALL run without browser tools, SHALL tell the agent so for that conversation, and the chat page SHALL tell the user why. The attachment SHALL be released when its session resets or ends, or after the holder has been idle for a long time (default 30 minutes), in which case that conversation ends.
+The service SHALL stop any run that exceeds a maximum run time (default 20 minutes, configurable), as if the user had stopped it. Stopping SHALL release the local model, leave the conversation usable, and tell the user plainly that the run took too long.
+
+#### Scenario: Stuck run is stopped
+- **WHEN** a run is still active after the maximum run time
+- **THEN** it is aborted, the model is released, and the user is told it took too long
+
+#### Scenario: Others can proceed afterwards
+- **WHEN** a stuck run was stopped while it held the local model
+- **THEN** another user's next message can start a run
+
+#### Scenario: Conversation still usable
+- **WHEN** a run was stopped for taking too long
+- **THEN** the same user can send a new message in the same conversation
+
+### Requirement: Browser tools serve one session at a time
+
+Until the connection manager can route browser sessions by user, only one session at a time SHALL have the browser-control tools, because the browser-control server listens on a single port the extension is paired to. A session that cannot start the server SHALL run without browser tools, SHALL tell the agent so for that conversation, and the chat page SHALL tell the user why. The service SHALL NOT take over the tools from the session that has them.
 
 #### Scenario: Second user without browser tools
-- **WHEN** a second user starts a conversation while another user's session holds the browser tools
+- **WHEN** a second user starts a conversation while another user's session has the browser tools
 - **THEN** the second conversation works without browser tools and says so plainly
 
-#### Scenario: Release on new chat
-- **WHEN** the holder starts a new conversation
-- **THEN** the next session that needs the browser tools can attach
-
-#### Scenario: Release after idle
-- **WHEN** the holder stays idle beyond the configured time
-- **THEN** their session ends, the browser tools are released, and their next message starts a new conversation
+#### Scenario: Freed when the holder's session ends
+- **WHEN** the session that has the browser tools starts a new conversation or ends
+- **THEN** a session started afterwards can have the browser tools
 
 ### Requirement: Credentialed tools use the session's own user
 

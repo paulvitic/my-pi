@@ -261,7 +261,8 @@ test('start (integration): an authenticated send attributes the user end-to-end'
     assert.equal(send.status, 202, `send failed: ${send.status} ${await send.text()}`);
 
     // The host recorded the owner of the conversation (attribution reached SessionHost).
-    assert.equal(svc.host.ownerUserId, userId, 'conversation is owned by the authenticated user');
+    assert.equal(svc.registry.get(userId)?.ownerUserId, userId, 'conversation is owned by the authenticated user');
+    assert.equal(svc.registry.get(undefined), undefined, 'and no implicit local conversation exists');
 
     // Audit hook fired for the authenticated request with the same userId.
     const historyRes = await fetch(`${svc.url}/api/history`, {

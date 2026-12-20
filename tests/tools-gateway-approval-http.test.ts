@@ -4,25 +4,23 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { request } from 'node:http';
-import { startServer, type ChatHost, type RunningServer } from '../services/agent-session/src/server.ts';
-import { ApprovalBroker } from '../services/agent-session/src/tools-gateway/approval-broker.ts';
+import { startServer, type RunningServer } from '../services/agent-session/src/server.ts';
+import { SessionHost } from '../services/agent-session/src/session-host.ts';
+import { SessionRegistry } from '../services/agent-session/src/session-registry.ts';
 import type { ServiceEvent } from '../services/agent-session/src/types.ts';
 
-const host: ChatHost = {
-  state: 'idle',
-  subscribe: () => () => {},
-  send: () => ({ ok: true }),
-  stop: async () => 'idle',
-  reset: () => 'ok',
-  history: () => [],
-};
+const noSession = async () => ({ prompt: async () => {}, abort: async () => {}, subscribe: () => () => {}, messages: [], dispose: async () => {} });
 
-async function boot(t: TestContext, approvals?: ApprovalBroker): Promise<RunningServer> {
+function staticDir(): string {
   const dir = mkdtempSync(join(tmpdir(), 'ap-static-'));
   writeFileSync(join(dir, 'index.html'), '<!doctype html>');
-  const srv = await startServer({ host, staticDir: dir, port: 0, heartbeatMs: 50, ...(approvals ? { approvals } : {}) });
+  return dir;
+}
+
+async function boot(t: TestContext, host = new SessionHost(noSession)): Promise<{ srv: RunningServer; host: SessionHost }> {
+  const srv = await startServer({ host, staticDir: staticDir(), port: 0, heartbeatMs: 50 });
   t.after(() => srv.close());
-  return srv;
+  return { srv, host };
 }
 
 const post = (srv: RunningServer, body: unknown): Promise<{ status: number; body: string }> =>
@@ -36,16 +34,10 @@ const post = (srv: RunningServer, body: unknown): Promise<{ status: number; body
     req.end(typeof body === 'string' ? body : JSON.stringify(body));
   });
 
-test('approvals endpoint: absent without a broker', async (t) => {
-  const srv = await boot(t);
-  assert.equal((await post(srv, { id: 'x', decision: 'approve' })).status, 404);
-});
-
 test('approvals endpoint: approve, reject, and the error cases', async (t) => {
-  const broker = new ApprovalBroker();
-  const srv = await boot(t, broker);
-  const waiting = broker.request({ tool: 't', description: 'Do it' });
-  const id = broker.pending()[0]!.id;
+  const { srv, host } = await boot(t);
+  const waiting = host.approvals.request({ tool: 't', description: 'Do it' });
+  const id = host.approvals.pending()[0]!.id;
   assert.equal((await post(srv, '{ nope')).status, 400);
   assert.equal((await post(srv, { id, decision: 'maybe' })).status, 400);
   assert.equal((await post(srv, { id: 5, decision: 'approve' })).status, 400);
@@ -54,15 +46,14 @@ test('approvals endpoint: approve, reject, and the error cases', async (t) => {
   assert.equal(await waiting, 'approved');
   assert.equal((await post(srv, { id, decision: 'reject' })).status, 409);
 
-  const second = broker.request({ tool: 't', description: 'Again' });
-  assert.equal((await post(srv, { id: broker.pending()[0]!.id, decision: 'reject' })).status, 200);
+  const second = host.approvals.request({ tool: 't', description: 'Again' });
+  assert.equal((await post(srv, { id: host.approvals.pending()[0]!.id, decision: 'reject' })).status, 200);
   assert.equal(await second, 'rejected');
 });
 
 test('event stream: pending proposals are replayed to a late page, then requests and outcomes stream', async (t) => {
-  const broker = new ApprovalBroker();
-  const srv = await boot(t, broker);
-  const early = broker.request({ tool: 't', description: 'Early one', hint: 'careful' });
+  const { srv, host } = await boot(t);
+  const early = host.approvals.request({ tool: 't', description: 'Early one', hint: 'careful' });
   const frames: ServiceEvent[] = [];
   await new Promise<void>((resolve, reject) => {
     const req = request({ host: '127.0.0.1', port: srv.port, path: '/api/events' }, (res) => {
@@ -77,8 +68,8 @@ test('event stream: pending proposals are replayed to a late page, then requests
           const data = frame.split('\n').find((l) => l.startsWith('data:'));
           if (data) frames.push(JSON.parse(data.slice(5)) as ServiceEvent);
         }
-        if (frames.length === 1) void broker.request({ tool: 't', description: 'Late one' });
-        if (frames.length === 2) broker.decide(broker.pending()[0]!.id, 'approve');
+        if (frames.length === 1) void host.approvals.request({ tool: 't', description: 'Late one' });
+        if (frames.length === 2) host.approvals.decide(host.approvals.pending()[0]!.id, 'approve');
         if (frames.length === 3) { req.destroy(); resolve(); }
       });
     });
@@ -89,22 +80,19 @@ test('event stream: pending proposals are replayed to a late page, then requests
   const first = frames[0];
   assert.ok(first && first.type === 'approval-request');
   assert.equal(first.hint, 'careful');
-  broker.cancelAll();
+  host.approvals.cancelAll();
   await early;
 });
 
-test('approvals endpoint with identity on: only the conversation owner may decide', async (t) => {
+test('approvals with identity on: you can only decide proposals of your own conversation', async (t) => {
   const { InMemoryDatabaseAdapter } = await import('../packages/identity/src/index.ts');
   const adapter = new InMemoryDatabaseAdapter();
-  const owner = await adapter.createUser('Owner');
-  const other = await adapter.createUser('Other');
-  const ownerToken = await adapter.createSession(owner.id);
-  const otherToken = await adapter.createSession(other.id);
-  const broker = new ApprovalBroker();
-  const dir = mkdtempSync(join(tmpdir(), 'ap-static-'));
-  writeFileSync(join(dir, 'index.html'), '<!doctype html>');
-  const ownedHost: ChatHost = { ...host, ownerUserId: owner.id };
-  const srv = await startServer({ host: ownedHost, staticDir: dir, port: 0, approvals: broker, auth: { enabled: true, adapter } });
+  const alice = await adapter.createUser('Alice');
+  const bob = await adapter.createUser('Bob');
+  const aliceToken = await adapter.createSession(alice.id);
+  const bobToken = await adapter.createSession(bob.id);
+  const registry = new SessionRegistry({ factory: noSession });
+  const srv = await startServer({ hosts: registry, staticDir: staticDir(), port: 0, auth: { enabled: true, adapter } });
   t.after(() => srv.close());
   const decide = (id: string, token?: string): Promise<Response> =>
     fetch(`${srv.url}/api/approvals`, {
@@ -113,11 +101,12 @@ test('approvals endpoint with identity on: only the conversation owner may decid
       body: JSON.stringify({ id, decision: 'approve' }),
     });
 
-  const waiting = broker.request({ tool: 't', description: 'Do it' });
-  const id = broker.pending()[0]!.id;
+  const aliceHost = registry.getOrCreate(alice.id, 'Alice');
+  const waiting = aliceHost.approvals.request({ tool: 't', description: 'Do it' });
+  const id = aliceHost.approvals.pending()[0]!.id;
   assert.equal((await decide(id)).status, 401);
-  assert.equal((await decide(id, otherToken)).status, 403);
-  assert.equal(broker.pending().length, 1, 'proposal unchanged by refused decisions');
-  assert.equal((await decide(id, ownerToken)).status, 200);
+  assert.equal((await decide(id, bobToken)).status, 404, "bob cannot see alice's proposal");
+  assert.equal(aliceHost.approvals.pending().length, 1, 'proposal unchanged by the refused decision');
+  assert.equal((await decide(id, aliceToken)).status, 200);
   assert.equal(await waiting, 'approved');
 });

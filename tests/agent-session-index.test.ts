@@ -116,7 +116,7 @@ test('startup errors are phrased for an operator', () => {
   assert.match(formatStartupError(new Error('boom')), /boom/);
 });
 
-test('start: the session is created at startup (before any message), and the model is reported', async () => {
+test('start: no session is created until a message arrives, and the model is reported', async () => {
   let created = 0;
   const lines: string[] = [];
   const factory = Object.assign(async () => { created++; return quietSession; }, { modelName: 'llama.cpp/some-model' });
@@ -126,25 +126,19 @@ test('start: the session is created at startup (before any message), and the mod
   );
   try {
     await new Promise((r) => setTimeout(r, 50));
-    assert.equal(created, 1, 'no message was sent');
+    assert.equal(created, 0, 'nothing is started before a user sends a message');
     assert.ok(lines.includes('Model: llama.cpp/some-model'), lines.join('\n'));
     assert.equal((await fetch(`${svc.url}/api/history`, { method: 'GET' })).status, 200);
-  } finally {
-    await svc.close();
-  }
-});
-
-test('start: a new conversation also starts its session immediately', async () => {
-  let created = 0;
-  const svc = await startService(
-    { port: 0, browserControlPort: 8765, stateDir: join(tmp(), 's') },
-    { createFactory: async () => async () => { created++; return quietSession; }, staticDir: staticDir(), mcpServers: [] },
-  );
-  try {
-    await new Promise((r) => setTimeout(r, 30));
-    const r = await fetch(`${svc.url}/api/reset`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    assert.equal(r.status, 200);
-    await new Promise((res) => setTimeout(res, 50));
+    assert.equal(created, 0, 'reading the conversation does not start a session');
+    const post = (path: string, body: unknown): Promise<Response> => fetch(`${svc.url}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    assert.equal((await post('/api/messages', { message: 'hello' })).status, 202);
+    await svc.host.whenIdle();
+    assert.equal(created, 1, 'the first message creates the session');
+    assert.equal((await post('/api/reset', {})).status, 200);
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(created, 1, 'a new conversation also waits for the next message');
+    assert.equal((await post('/api/messages', { message: 'again' })).status, 202);
+    await svc.host.whenIdle();
     assert.equal(created, 2);
   } finally {
     await svc.close();

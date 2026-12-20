@@ -146,7 +146,7 @@ test('flag on: session extras are passed and report what loaded through the log'
   const svc = await startService({ ...baseConfig(), toolsGatewayEnabled: true, toolsGatewayConfig: echoConfig() }, { ...deps, log: (l) => lines.push(l) });
   try {
     assert.equal(typeof opts[0]!.sessionExtras, 'function');
-    const extras = await opts[0]!.sessionExtras!();
+    const extras = await opts[0]!.sessionExtras!({ userId: null, approvals: new ApprovalBroker() });
     assert.deepEqual(extras.toolPatterns, ['gateway__*']);
     assert.equal(extras.extensionFactories?.length, 1);
     assert.ok(lines.some((l) => /Tools gateway: 2 tool\(s\) available: gateway__echo, gateway__make_thing/.test(l)), lines.join('\n'));
@@ -164,12 +164,49 @@ test('flag on with a bad encryption key (identity on) refuses to start with a cl
 
 test('a conversation ending (reset or shutdown) cancels waiting approvals', async () => {
   const { SessionHost } = await import('../services/agent-session/src/session-host.ts');
-  const broker = new ApprovalBroker();
-  const host = new SessionHost(async () => ({ prompt: async () => {}, abort: async () => {}, subscribe: () => () => {}, messages: [], dispose: async () => {} }), { onConversationEnd: () => broker.cancelAll() });
-  const waiting = broker.request({ tool: 't', description: 'd', timeoutMs: 5000 });
+  const host = new SessionHost(async () => ({ prompt: async () => {}, abort: async () => {}, subscribe: () => () => {}, messages: [], dispose: async () => {} }), {});
+  const waiting = host.approvals.request({ tool: 't', description: 'd', timeoutMs: 5000 });
   assert.equal(host.reset(), 'ok');
   assert.equal(await waiting, 'cancelled');
-  const again = broker.request({ tool: 't', description: 'd', timeoutMs: 5000 });
+  const again = host.approvals.request({ tool: 't', description: 'd', timeoutMs: 5000 });
   await host.dispose();
   assert.equal(await again, 'cancelled');
+});
+
+test('MAX_RUN_MS is parsed: a run limit in milliseconds, at least one second', () => {
+  assert.equal(loadConfig({}).maxRunMs, undefined);
+  assert.equal(loadConfig({ MAX_RUN_MS: '60000' }).maxRunMs, 60000);
+  assert.throws(() => loadConfig({ MAX_RUN_MS: 'soon' }), /MAX_RUN_MS/);
+  assert.throws(() => loadConfig({ MAX_RUN_MS: '10' }), /MAX_RUN_MS/);
+});
+
+test('credentialed service: built for each user\'s own session at their first message', async () => {
+  const { SessionRegistry } = await import('../services/agent-session/src/session-registry.ts');
+  const cfg = writeConfig(`services:\n  - name: github\n    url: "http://127.0.0.1:9/mcp"\n    credentialType: github_pat\n`);
+  const store = {
+    async storeCredential() {},
+    async getCredential(userId: string, type: string) { return userId === 'alice' && type === 'github_pat' ? 'pat-alice' : null; },
+    async deleteCredential() {},
+  };
+  const warnings: string[] = [];
+  const built: Record<string, string[]> = {};
+  const registry = new SessionRegistry({
+    factory: async (ctx) => {
+      const extras = await createGatewayExtras({ configPath: cfg, getUserId: () => ctx.userId, approvals: ctx.approvals, credentials: store, probe: async () => true, onWarning: (m) => warnings.push(m) })();
+      built[ctx.userId ?? 'none'] = (extras.mcpServers ?? []).map((s) => ('headers' in s && s.headers ? `${s.name}:${s.headers['Authorization']}` : s.name));
+      return { prompt: async () => {}, abort: async () => {}, subscribe: () => () => {}, messages: [], dispose: async () => {} };
+    },
+  });
+  try {
+    registry.getOrCreate('alice', 'Alice').send('hello');
+    await registry.getOrCreate('alice').whenIdle();
+    registry.getOrCreate('bob', 'Bob').send('hello');
+    await registry.getOrCreate('bob').whenIdle();
+    assert.deepEqual(built['alice'], ['github:Bearer pat-alice'], "alice's first message builds the service with her own credential");
+    assert.deepEqual(built['bob'], [], "bob has none connected: the service is left out for him");
+    assert.ok(warnings.some((w) => /has not connected/.test(w) && /left out/.test(w)), warnings.join('\n'));
+    assert.ok(!warnings.some((w) => /no user is signed in/.test(w)), 'the owner is always known when the session is built');
+  } finally {
+    await registry.disposeAll();
+  }
 });

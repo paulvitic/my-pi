@@ -6,6 +6,8 @@
  * test) works against these interfaces, so no model or network is needed.
  */
 
+import type { ApprovalBroker } from './tools-gateway/approval-broker.ts';
+
 /** A listener receives raw SDK session events; the host narrows what it needs. */
 export type RawSessionEvent = { readonly type: string } & Readonly<Record<string, unknown>>;
 
@@ -32,8 +34,15 @@ export interface AgentSessionLike {
   readonly toolsStatus?: ToolsStatus;
 }
 
-/** Creates a fresh session, i.e. a fresh conversation. */
-export type SessionFactory = () => Promise<AgentSessionLike>;
+/** Who a session is for, and the approval channel of that user's conversation. */
+export interface SessionContext {
+  /** The conversation owner, or null when identity is off. */
+  readonly userId: string | null;
+  readonly approvals: ApprovalBroker;
+}
+
+/** Creates a fresh session, i.e. a fresh conversation, for the owner in `ctx`. */
+export type SessionFactory = (ctx: SessionContext) => Promise<AgentSessionLike>;
 
 /** The small, stable set of events the service exposes (design D4). */
 export type ServiceEvent =

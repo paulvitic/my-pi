@@ -14,7 +14,8 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { ToolsStatus, AgentSessionLike, SessionFactory } from './types.ts';
+import { ApprovalBroker } from './tools-gateway/approval-broker.ts';
+import type { ToolsStatus, AgentSessionLike, SessionContext } from './types.ts';
 
 export const MCP_SERVER_NAME = 'browser-control';
 /**
@@ -76,7 +77,7 @@ export interface AgentOptions {
    * (Pi runs them for that conversation), more MCP servers, and tool-name patterns for the allowlist.
    * Used by the tools gateway; a failure here leaves the conversation without the extras.
    */
-  readonly sessionExtras?: () => Promise<SessionExtras>;
+  readonly sessionExtras?: (ctx: SessionContext) => Promise<SessionExtras>;
   /**
    * Checked for each MCP server before it is started in a conversation. Returning a reason means the
    * server is not started (for example its port is taken): the conversation runs without it, at once,
@@ -209,7 +210,7 @@ async function waitForTools(session: SdkSessionExtras, timeoutMs: number): Promi
  * that creates a fresh isolated session per conversation.
  */
 /** A session factory that also says which model it will use. */
-export type AgentFactory = SessionFactory & { readonly modelName: string };
+export type AgentFactory = ((ctx?: SessionContext) => Promise<AgentSessionLike>) & { readonly modelName: string };
 
 export async function createSessionFactory(options: AgentOptions, sdk?: AgentSdk): Promise<AgentFactory> {
   const api = sdk ?? (await loadSdk());
@@ -238,11 +239,11 @@ export async function createSessionFactory(options: AgentOptions, sdk?: AgentSdk
     scope: 'extension',
   });
 
-  const factory = async (): Promise<AgentSessionLike> => {
+  const factory = async (ctx: SessionContext = { userId: null, approvals: new ApprovalBroker() }): Promise<AgentSessionLike> => {
     let extras: SessionExtras = {};
     if (options.sessionExtras) {
       try {
-        extras = await options.sessionExtras();
+        extras = await options.sessionExtras(ctx);
       } catch (err) {
         options.onToolsUnavailable?.(`Could not prepare the extra tools for this conversation: ${err instanceof Error ? err.message : String(err)}`);
       }

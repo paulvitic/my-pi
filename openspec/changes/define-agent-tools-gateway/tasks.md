@@ -6,8 +6,8 @@
 - [x] 1.2 Define TypeScript interfaces in `types.ts`: `ToolRegistration`, `ToolBackend` (in-process vs http-service union type), `ToolClassification` (read-only vs mutation-gated), `CredentialType` enum. Verify types are exported and usable.
 - [x] 1.3 Implement MCP server initialization using `@modelcontextprotocol/sdk` stdio transport in `index.ts`. Export a factory function that creates the gateway server instance. Verify the server starts and responds to tool listing requests (write a smoke test).
 
-- [ ] 1.4 Make the gateway core transport-independent: expose a `createGatewayCore({ registry, router options })` used by both the MCP adapter (`index.ts`) and the extension adapter (task 7.1). Keep the existing tests passing.
-- [ ] 1.5 Spike (design D1/D4): in a throwaway test, build a session with an inline extension that calls `pi.registerTool()` using a JSON Schema from the config, and confirm (a) the schema is accepted and shown to the model, (b) a tool named `gateway__x` passes the `tools` allowlist with a `gateway__*` pattern, (c) `execute` can await a promise for several seconds. Record the findings in design.md Open Questions; if any fail, pause and revise the design.
+- [x] 1.4 Make the gateway core transport-independent: expose a `createGatewayCore({ registry, router options })` used by both the MCP adapter (`index.ts`) and the extension adapter (task 7.1). Keep the existing tests passing.
+- [x] 1.5 Spike (design D1/D4): in a throwaway test, build a session with an inline extension that calls `pi.registerTool()` using a JSON Schema from the config, and confirm (a) the schema is accepted and shown to the model, (b) a tool named `gateway__x` passes the `tools` allowlist with a `gateway__*` pattern, (c) `execute` can await a promise for several seconds. Record the findings in design.md Open Questions; if any fail, pause and revise the design.
 
 ## 2. Tool Registry and Config Loading
 

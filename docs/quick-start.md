@@ -4,7 +4,7 @@ title: "Quick Start: Running my-pi Services"
 description: How to start all my-pi services and database containers for local development
 tags: [my-pi, development, docker, postgres]
 status: stable
-generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T12:00:00Z }
+generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T17:42:45Z }
 sources:
   - id: package-json
     resource: ../package.json
@@ -139,7 +139,7 @@ WebAuthn treats `localhost` and `127.0.0.1` as different sites. Open the chat pa
 
 ## Scenario 3: Connection Manager + Extension Testing
 
-Use this when testing browser control functionality independently.
+Use this when testing browser control functionality independently. **Do not run it at the same time as the agent session service** (Scenarios 1 and 2): the service starts its own browser-control server on the same port, and whichever starts second cannot, so the assistant would have no browser tools (the chat page says so).
 
 ### Terminal 1: Start Connection Manager
 
@@ -207,7 +207,7 @@ See [Browser Control](/browser-control.md) for detailed setup and safety model.
 
 ### Port Already in Use
 
-If you see "EADDRINUSE" errors:
+If a service reports that port 8765 is already in use (the connection manager prints one plain line; the agent session service logs it and the chat page says the browser tools are not available):
 
 ```bash
 # Find and kill process on port 8765

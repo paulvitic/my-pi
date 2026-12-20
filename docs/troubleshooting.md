@@ -3,6 +3,7 @@ type: Playbook
 title: "Troubleshooting Guide"
 tags: [my-pi]
 status: stable
+generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T17:42:45Z }
 ---
 
 # Troubleshooting Guide
@@ -38,8 +39,9 @@ The extension handles service worker lifecycle properly:
 
 **Symptoms:**
 ```
-Error: listen EADDRINUSE: address already in use 127.0.0.1:8765
+Cannot start: port 8765 is already in use. Another browser-control or connection-manager process is probably running. Stop it, or choose another port with PORT=<number>.
 ```
+(Older versions printed a raw `EADDRINUSE` stack trace instead.)
 
 **Quick Fix:**
 Kill the process using port 8765:
@@ -69,6 +71,14 @@ Add to your `.bashrc` or `.zshrc`:
 alias killport='lsof -ti:$1 | xargs kill -9'
 # Usage: killport 8765
 ```
+
+### Issue: The assistant says it cannot use my browser
+
+**Symptoms:** the chat page shows a notice that the browser tools are not available, the assistant answers but says it cannot open or read pages, and the service console printed `Browser tools not started: port 8765 is already in use ...`.
+
+**Cause:** the agent session service starts its own browser-control server for each conversation, on port 8765, and the extension is paired to a server on that port. If another browser-control or connection-manager process already holds the port (a standalone `pnpm dev:server`, or a Pi session using the browser tools), the service's own server cannot start, so the assistant has no browser tools. Pairing the extension with the other process does not help: the assistant is not connected to it.
+
+**Fix:** stop the other process (`pnpm kill:port` or `lsof -ti:8765 | xargs kill -9`), then click **New chat**; the service starts its own server and prints a new pairing code. Do not run a standalone `pnpm dev:server` at the same time as the agent session service. To run both, set `BROWSER_CONTROL_PORT` for the service (the extension is fixed to 8765, so only do that for tests).
 
 ### Issue: Server Hangs on Ctrl+C
 

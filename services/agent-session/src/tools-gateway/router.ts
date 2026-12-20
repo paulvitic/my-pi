@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { MissingCredentialError } from './context.ts';
 import type { ToolRegistry } from './registry.ts';
 import type { ToolContext, ToolHandler, ToolRegistration } from './types.ts';
 
@@ -62,7 +63,7 @@ export class ToolRouter {
   async #callHttp(tool: ToolRegistration, url: string, timeoutMs: number, args: Record<string, unknown>, context: ToolContext): Promise<ToolCallResult> {
     const client = new Client({ name: 'agent-tools-gateway', version: '0.1.0' });
     const signal = AbortSignal.timeout(timeoutMs);
-    const transport = new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: this.#headersFor(context) } });
+    const transport = new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: this.#headersFor(tool, context) } });
     try {
       await client.connect(transport, { signal, timeout: timeoutMs });
       const res = await client.callTool({ name: tool.name, arguments: args }, undefined, { signal, timeout: timeoutMs });
@@ -77,9 +78,10 @@ export class ToolRouter {
     }
   }
 
-  /** Extra request headers for a backend call. Credential injection is added with the credential store. */
-  #headersFor(_context: ToolContext): Record<string, string> {
-    return {};
+  /** Request headers for a backend call: the user's credential for the tool, as a bearer token. */
+  #headersFor(tool: ToolRegistration, context: ToolContext): Record<string, string> {
+    const value = tool.credentialType !== undefined ? context.credentials[tool.credentialType] : undefined;
+    return value !== undefined ? { Authorization: `Bearer ${value}` } : {};
   }
 
   async call(name: string, args: Record<string, unknown>): Promise<ToolCallResult> {
@@ -93,6 +95,7 @@ export class ToolRouter {
       }
       return await this.#callHttp(tool, tool.backend.url, tool.backend.timeoutMs ?? DEFAULT_HTTP_TIMEOUT_MS, args, await this.#contextFor(tool));
     } catch (err) {
+      if (err instanceof MissingCredentialError) return { isError: true, text: err.message };
       return { isError: true, text: `Tool ${name} failed: ${err instanceof Error ? err.message : String(err)}` };
     }
   }

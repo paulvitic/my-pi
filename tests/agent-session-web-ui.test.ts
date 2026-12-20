@@ -13,6 +13,7 @@ class FakeService {
   history: { messages: { role: string; text: string }[]; running: boolean } = { messages: [], running: false };
   posts: { path: string; body: unknown }[] = [];
   postStatus = new Map<string, number>();
+  postBody = new Map<string, string>();
   throwOnPost = false;
   private controllers = new Set<ReadableStreamDefaultController<Uint8Array>>();
   private enc = new TextEncoder();
@@ -35,7 +36,7 @@ class FakeService {
     if (init?.method === 'POST') {
       if (this.throwOnPost) throw new TypeError('fetch failed');
       this.posts.push({ path, body: JSON.parse(String(init.body)) });
-      return new Response('{}', { status: this.postStatus.get(path) ?? 200 });
+      return new Response(this.postBody.get(path) ?? '{}', { status: this.postStatus.get(path) ?? 200 });
     }
     return new Response('', { status: 404 });
   };
@@ -314,5 +315,22 @@ test('tools notice: shown when the browser tools are down, hidden when they are 
   svc.emit({ type: 'tools-status', available: true });
   await tick();
   assert.equal(q('tools-notice').hidden, true);
+  ui.stop();
+});
+
+
+test('local model busy: the page says who is using it and why, instead of "still answering"', async () => {
+  const { svc, ui, q, doc } = await open();
+  svc.postStatus.set('/api/messages', 409);
+  svc.postBody.set('/api/messages', JSON.stringify({ error: 'model-busy', holder: { displayName: 'Alice' }, message: 'Alice is using the local model right now. It can serve one person at a time, so please try again in a moment.' }));
+  submit(doc, 'hello');
+  await tick(40);
+  assert.match(q('error').textContent ?? '', /Alice is using the local model right now/);
+  assert.equal((q('input') as HTMLTextAreaElement).disabled, false, 'the user can try again');
+
+  svc.postBody.set('/api/messages', '{"error":"busy"}');
+  submit(doc, 'again');
+  await tick(40);
+  assert.match(q('error').textContent ?? '', /still answering/, 'the ordinary busy answer is unchanged');
   ui.stop();
 });

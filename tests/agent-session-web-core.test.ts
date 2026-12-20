@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  APPROVAL_MESSAGE, awaitingApproval, createSseParser, describeSendFailure, initialState, reduce, statusLine, toolLabel,
+  APPROVAL_MESSAGE, awaitingApproval, createSseParser, describeModelBusy, describeSendFailure, initialState, reduce, statusLine, toolLabel,
   type ChatEvent, type ChatState, type ClientAction,
 } from '../services/agent-session/src/web/chat-core.ts';
 import type { ServiceEvent } from '../services/agent-session/src/types.ts';
@@ -139,4 +139,14 @@ test('tools-status: unavailable sets a notice (with a default sentence), availab
   assert.match(reduce(initialState(), { type: 'tools-status', available: false }).toolsNotice ?? '', /not available right now/);
   assert.equal(reduce(down, { type: 'reset' }).toolsNotice, 'Browser in use.');
   assert.equal(reduce(down, { type: 'tools-status', available: true }).toolsNotice, null);
+});
+
+
+test('describeModelBusy: uses the service sentence, falls back to naming the holder, ignores other answers', () => {
+  assert.equal(describeModelBusy({ error: 'model-busy', message: 'Alice has it.' }), 'Alice has it.');
+  assert.match(describeModelBusy({ error: 'model-busy', holder: { displayName: 'Bob' } }) ?? '', /^Bob is using the local model right now/);
+  assert.match(describeModelBusy({ error: 'model-busy' }) ?? '', /^Someone else is using the local model/);
+  assert.equal(describeModelBusy({ error: 'busy' }), undefined);
+  assert.equal(describeModelBusy(null), undefined);
+  assert.equal(describeModelBusy('x'), undefined);
 });

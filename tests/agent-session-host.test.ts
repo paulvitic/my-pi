@@ -595,3 +595,106 @@ test('a session with a tools status tells the page when the conversation starts,
   assert.deepEqual(events, [{ type: 'tools-status', available: true }], 'a new conversation reports its own status');
   assert.deepEqual(host.toolsStatus(), { available: true });
 });
+
+// ---------------------------------------------------------------------------
+// The local model serves one run at a time (design D6) and a stuck run is stopped (D6c)
+
+const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 15));
+
+test('a second user is refused while another user\'s run holds the model, with the holder named; it is free again afterwards', async () => {
+  const gate = new InferenceGate();
+  const sa = new FakeSession(); sa.script = () => sa.hold();
+  const sb = new FakeSession(); sb.script = okScript;
+  const a = hostFor('alice', gate, sa).host;
+  const b = hostFor('bob', gate, sb).host;
+  assert.deepEqual(a.send('hello'), { ok: true });
+  await settle();
+  const refused = b.send('me too');
+  assert.equal(refused.ok, false);
+  assert.ok(!refused.ok && refused.reason === 'model-busy' && refused.holder.displayName === 'ALICE');
+  assert.equal(b.state, 'idle', 'bob\'s conversation is unchanged and no run started');
+  assert.equal(sb.messages.length, 0);
+  // bob can still read his conversation and reset it while alice holds the model
+  assert.deepEqual(b.history(), []);
+  assert.equal(b.reset(), 'ok');
+  sa.finish();
+  await a.whenIdle();
+  assert.equal(b.send('now?').ok, true);
+  await b.whenIdle();
+  assert.equal(gate.current(), undefined, 'released when bob\'s run ended');
+});
+
+test('the model is released when the holder stops the run or the run fails', async () => {
+  const gate = new InferenceGate();
+  const s1 = new FakeSession(); s1.script = () => s1.hold();
+  const a = hostFor('alice', gate, s1).host;
+  a.send('hi');
+  assert.equal(gate.current()?.displayName, 'ALICE');
+  await settle();
+  await a.stop();
+  await a.whenIdle();
+  assert.equal(gate.current(), undefined);
+
+  const s2 = new FakeSession(); s2.script = async () => { throw new Error('model exploded'); };
+  const b = hostFor('bob', gate, s2).host;
+  b.send('hi');
+  await b.whenIdle();
+  assert.equal(gate.current(), undefined);
+});
+
+test('the model stays held while a run waits for an approval', async () => {
+  const gate = new InferenceGate();
+  const s = new FakeSession();
+  const a = hostFor('alice', gate, s).host;
+  s.script = async () => { await a.approvals.request({ tool: 't', description: 'd', timeoutMs: 5000 }); };
+  a.send('do it');
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(a.approvals.pending().length, 1);
+  assert.equal(gate.current()?.displayName, 'ALICE');
+  assert.equal(hostFor('bob', gate, new FakeSession()).host.send('x').ok, false);
+  a.decideApproval(a.approvals.pending()[0]!.id, 'approve');
+  await a.whenIdle();
+  assert.equal(gate.current(), undefined);
+});
+
+test('a run that goes on too long is stopped, the model is released and the conversation stays usable', async () => {
+  const gate = new InferenceGate();
+  const stuck = new FakeSession(); stuck.script = () => stuck.hold();
+  const { host } = hostFor('alice', gate, stuck, { maxRunMs: 60 });
+  const events: ServiceEvent[] = [];
+  host.subscribe((e) => events.push(e));
+  host.send('hang forever');
+  await host.whenIdle();
+  assert.equal(stuck.abortCalls, 1, 'the run was aborted like a stop');
+  assert.equal(gate.current(), undefined);
+  assert.equal(host.state, 'idle');
+  assert.ok(events.some((e) => e.type === 'error' && /took too long/.test(e.message)), JSON.stringify(events));
+  assert.deepEqual(events.at(-1), { type: 'run-end', aborted: true });
+  const bob = hostFor('bob', gate, Object.assign(new FakeSession(), { script: okScript })).host;
+  assert.equal(bob.send('x').ok, true, 'another user can proceed');
+  await bob.whenIdle();
+  stuck.script = okScript;
+  assert.equal(host.send('again').ok, true, 'the same conversation accepts a new message');
+  await host.whenIdle();
+});
+
+test('a run that ignores the abort is given up on after a grace period so the model is not held for good', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const gate = new InferenceGate();
+  const never = new FakeSession();
+  never.script = () => new Promise<void>(() => {});
+  never.abort = async () => { never.abortCalls++; };
+  const { host } = hostFor('alice', gate, never, { maxRunMs: 1000 });
+  const events: ServiceEvent[] = [];
+  host.subscribe((e) => events.push(e));
+  host.send('hang');
+  await Promise.resolve();
+  t.mock.timers.tick(1000);
+  assert.equal(host.state, 'running', 'still waiting for the abort');
+  t.mock.timers.tick(5000);
+  assert.equal(host.state, 'idle');
+  assert.equal(gate.current(), undefined);
+  assert.deepEqual(events.at(-1), { type: 'run-end', aborted: true });
+  never.script = okScript;
+  assert.equal(host.send('later').ok, true, 'a later run is not ended by the abandoned one');
+});

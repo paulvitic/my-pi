@@ -196,6 +196,19 @@ export function createSseParser(): SseParser {
   };
 }
 
+/**
+ * The sentence to show when the service refuses a message because another person is using the
+ * local model (a 409 whose body says `model-busy`); undefined for any other answer.
+ */
+export function describeModelBusy(body: unknown): string | undefined {
+  if (typeof body !== 'object' || body === null) return undefined;
+  const o = body as Record<string, unknown>;
+  if (o['error'] !== 'model-busy') return undefined;
+  if (typeof o['message'] === 'string' && o['message'] !== '') return o['message'];
+  const holder = typeof o['holder'] === 'object' && o['holder'] !== null ? (o['holder'] as Record<string, unknown>)['displayName'] : undefined;
+  return `${typeof holder === 'string' && holder !== '' ? holder : 'Someone else'} is using the local model right now. It can serve one person at a time, so please try again in a moment.`;
+}
+
 /** Plain-language text for a failed request. */
 export function describeSendFailure(status: number | undefined): string {
   switch (status) {

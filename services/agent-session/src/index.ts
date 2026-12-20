@@ -179,6 +179,21 @@ export function portInUse(port: number): Promise<boolean> {
   });
 }
 
+/**
+ * Before the browser-control server is started for a conversation: if its port is taken (another
+ * conversation's server, a standalone `pnpm dev:server`, a Pi session) the conversation runs
+ * without browser tools, and says why.
+ */
+export function browserControlPreflight(config: ServiceConfig): NonNullable<AgentOptions['preflight']> {
+  return async (server) => {
+    if (server.name !== MCP_SERVER_NAME || !(await portInUse(config.browserControlPort))) return undefined;
+    return {
+      operator: `Browser tools not started: port ${config.browserControlPort} is already in use. Another browser-control or connection-manager process (for example another conversation, a standalone \`pnpm dev:server\`, or a Pi session using the browser tools) is probably running. Stop it, or set BROWSER_CONTROL_PORT to another port, then start a new chat.`,
+      user: 'The browser tools are not available right now because another browser-control program is already running on this computer. Close it, then start a new chat. I can still chat in the meantime.',
+    };
+  };
+}
+
 export function browserControlServer(config: ServiceConfig): StdioMcpServerDefinition {
   return {
     name: MCP_SERVER_NAME,
@@ -276,13 +291,7 @@ export async function startService(config: ServiceConfig, deps: StartDeps = {}):
       systemPrompt: SYSTEM_PROMPT,
       mcpServers,
       toolsUnavailableNote: BROWSER_TOOLS_UNAVAILABLE_NOTE,
-      preflight: async (server) => {
-        if (server.name !== MCP_SERVER_NAME || !(await portInUse(config.browserControlPort))) return undefined;
-        return {
-          operator: `Browser tools not started: port ${config.browserControlPort} is already in use. Another browser-control or connection-manager process (for example a standalone \`pnpm dev:server\`, or a Pi session using the browser tools) is probably running. Stop it, or set BROWSER_CONTROL_PORT to another port, then start a new chat.`,
-          user: 'The browser tools are not available right now because another browser-control program is already running on this computer. Close it, then start a new chat. I can still chat in the meantime.',
-        };
-      },
+      preflight: browserControlPreflight(config),
       ...(gateway ? { sessionExtras: gateway } : {}),
       ...(deps.toolsTimeoutMs !== undefined ? { toolsTimeoutMs: deps.toolsTimeoutMs } : {}),
       onToolsUnavailable: (message) => log(`Warning: ${message}`),

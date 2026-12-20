@@ -9,6 +9,7 @@ import {
   APPROVAL_MESSAGE,
   awaitingApproval,
   createSseParser,
+  describeModelBusy,
   describeSendFailure,
   initialState,
   reduce,
@@ -263,6 +264,14 @@ export function mount(doc: Document, options: MountOptions): Mounted {
     void postJson('/api/messages', { message: text }).then((res) => {
       if (res?.status === 401) {
         showLogin();
+        return;
+      }
+      if (res && res.status === 409) {
+        // Another person may be using the local model: say who, instead of "still answering".
+        void res.json().then(
+          (body: unknown) => dispatch({ type: 'send-failed', message: describeModelBusy(body) ?? describeSendFailure(409) }),
+          () => dispatch({ type: 'send-failed', message: describeSendFailure(409) }),
+        );
         return;
       }
       if (!res || !res.ok) dispatch({ type: 'send-failed', message: describeSendFailure(res?.status) });

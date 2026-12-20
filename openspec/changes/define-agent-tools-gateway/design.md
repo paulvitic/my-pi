@@ -2,7 +2,7 @@
 
 ## Context
 
-See proposal.md — Why. The current state: `services/agent-session/` hosts one conversation (`SessionHost`) backed by one in-process Pi SDK `AgentSession` object (not a process per user). Browser-control tools reach it through the Pi MCP extension, which spawns connection-manager as a stdio child. The session is built by `createSessionFactory` in `agent.ts` with an inline `DefaultResourceLoader` (`extensionFactories`, `noExtensions`, `noSkills`, `noContextFiles`) and a tool allowlist (`tools: [BROWSER_TOOLS_PATTERN]`). The conversation owner (`host.ownerUserId`) is set when the first authenticated message arrives. The Pi SDK lets a host add tools in-process: an inline extension registers them with `pi.registerTool()` (see Pi `docs/sdk.md` and `docs/extensions.md`). ADR 003 prefers embedding over extra deployables at this scale. ADR 006 requires per-user scoping enforced inside services, never trusting agent-provided identifiers.
+See proposal.md — Why. The current state: `services/agent-session/` hosts one conversation (`SessionHost`) backed by one in-process Pi SDK `AgentSession` object (not a process per user). Browser-control tools reach it through the Pi MCP extension, which spawns connection-manager as a stdio child. The same extension can also reach remote MCP servers over Streamable HTTP with headers, and Pi's `tool_call` hook can hold or block any tool call. The session is built by `createSessionFactory` in `agent.ts` with an inline `DefaultResourceLoader` (`extensionFactories`, `noExtensions`, `noSkills`, `noContextFiles`) and a tool allowlist (`tools: [BROWSER_TOOLS_PATTERN]`). The conversation owner (`host.ownerUserId`) is set when the first authenticated message arrives. The Pi SDK lets a host add tools in-process: an inline extension registers them with `pi.registerTool()` (see Pi `docs/sdk.md` and `docs/extensions.md`). ADR 003 prefers embedding over extra deployables at this scale. ADR 006 requires per-user scoping enforced inside services, never trusting agent-provided identifiers.
 
 Constraints from project config:
 - Architecture decisions live in `docs/decisions/` as ADRs. A new ADR will be needed for the gateway pattern decision.
@@ -27,86 +27,55 @@ Constraints from project config:
 
 ## Decisions
 
+### D0: There is no separate gateway layer (rework)
+
+The first version of this design (and its first implementation) proxied standalone services through the gateway's own MCP client and added an MCP stdio server. A spike (`tests/pi-mcp-hook-spike.test.ts`, real SDK, scripted model, mock HTTP backend) showed Pi already does both jobs: its MCP client reaches a remote HTTP server and sends a per-session bearer header, and one `tool_call` hook can hold any tool (MCP tools included) for a decision and block it. What remains is thin and in-process: an in-process tool registry, one approval hook, and a credential resolver. The code keeps the name "tools gateway", but it is not a layer between the agent and its tools.
+
 ### D1: Gateway is an inline Pi extension inside the agent-session process
 
-**Choice**: The gateway is a function, `createGatewayExtension(options)`, that returns an inline Pi extension factory. It is passed in `extensionFactories` alongside the MCP extension and registers every configured tool with `pi.registerTool()`. A fresh extension is built for each conversation, so it closes over that conversation's state. Tools are named `gateway__<tool>`; the allowlist in `agent.ts` gains a matching `gateway__*` pattern. There is no gateway child process and no stdio hop.
+**Choice**: `createGatewayExtras()` returns, per conversation, the extras for that session: (a) an inline extension that registers each in-process tool as `gateway__<tool>` with `pi.registerTool()` and installs the approval hook, (b) the remote services as Pi MCP server definitions, (c) the tool-name patterns the allowlist must admit (`gateway__*`, `mcp__<service>__*`). `agent.ts` accepts these through one `sessionExtras` callback invoked when each conversation's session is built. There is no gateway process and no gateway MCP server.
 
-**Alternatives considered:**
-- *Stdio MCP child process (the first draft of this design)*: mirrors connection-manager but the child is started once, before the conversation owner is known, and cannot reach the chat page for approvals. It would need an env-var user hand-off and an HTTP callback to the service.
-- *Standalone microservice*: deployment overhead disproportionate to 1–10 users.
-- *Pi `customTools` option*: not used; extensions are the documented route for host-defined tools and give event hooks.
+**Alternatives considered:** a stdio MCP child (no owner, no chat channel); a gateway-owned HTTP proxy (duplicates Pi's MCP client); a standalone microservice (operational weight).
 
-**Rationale**: The SDK runs the session in our process, so in-process tools are the shortest path and keep the user, the credential store and the approval channel one function call away. The extension is a thin adapter over a transport-independent core (registry + router), so it can be extracted later.
+### D1b: The acting user is read from the session owner
 
-### D1b: The acting user is read at call time from the session owner
+In-process tools read `host.ownerUserId` through a getter when called. Remote-service credentials are resolved when the conversation's session is built, for the owner known then. Consequence: a service that needs a credential is available only when the owner is known at conversation start (after "New chat", not for the very first conversation after a service start, because that session is created before anyone signs in). Such a service is left out of that conversation and the console says why. Lazy session creation would lift this and is a follow-up. Tokens are not refreshed within a conversation.
 
-**Choice**: The extension receives a getter (`getUserId: () => string | null`) backed by `host.ownerUserId`. Each call builds its `ToolContext` from that value. The agent's arguments are never consulted for identity. With identity disabled the value is `null`, and tools that need credentials fail with a missing-credential error.
+### D2: Two kinds of tool, one set of rules
 
-**Rationale**: The owner is only known after the first message, but a tool can only run after a message, so call-time resolution is always sufficient.
-
-### D2: Hybrid routing model (in-process + HTTP)
-
-**Choice**: Tools are registered with metadata indicating their backend type:
-```typescript
-type ToolBackend =
-  | { type: 'in-process'; handler: string }            // "<file>#<export>"
-  | { type: 'http-service'; url: string; timeoutMs?: number };
-```
-In-process tools execute directly. HTTP tools are proxied by the gateway's own MCP client over Streamable HTTP, so classification, credential injection and approval behave the same for both kinds.
-
-**Rationale**: Lightweight tools (knowledge vault queries, OpenSpec artifact creation) need no external dependencies. Heavy tools (Google Workspace with OAuth refresh, GitHub with aggressive rate limits) warrant independent lifecycle and scaling. Decision framework: own credential lifecycle, significant compute/memory, independent scaling or complex state means a standalone service; otherwise in-process.
+- **In-process tools**: `handler: <file>#<export>` in config; run in the service process with `(params, context)`.
+- **Remote services**: `services:` entries `{ name, url, credentialType?, timeoutMs? }`, reached by Pi's MCP client (Streamable HTTP; `timeoutMs` becomes the client's request timeout, default 30 s) and named `mcp__<name>__<tool>`. Use a standalone service when a capability has its own credential lifecycle, significant compute or memory, independent scaling or complex state; otherwise in-process.
 
 ### D3: Credential store uses PostgreSQL with application-layer encryption
 
-**Choice**: Credentials live in `user_credentials`, keyed by `(user_id, credential_type)`. Values are encrypted with AES-256-GCM before insertion, bound to the user and type as additional authenticated data. The key comes from `CREDENTIAL_ENCRYPTION_KEY` (32 bytes, base64 or hex). Implemented in tasks 5.1–5.3; migration is `migrations/002_user_credentials.sql`.
-
-**Alternatives considered:** plaintext (unacceptable), external vault (overkill for local/LAN-first; the interface allows a later swap), per-service credential files (fragile, no audit trail).
+Unchanged: `user_credentials` keyed by `(user_id, credential_type)`, AES-256-GCM bound to user and type as additional authenticated data, key from `CREDENTIAL_ENCRYPTION_KEY` (migration `002_user_credentials.sql`). The credential goes to in-process tools in `context.credentials` and to a service as an `Authorization: Bearer` header.
 
 ### D4: Tool registration via declarative config file
 
-**Choice**: `services/agent-session/tools-gateway.config.yaml` lists each tool's name, description, input schema, classification, backend and optional credential type. It is validated and loaded each time a conversation starts; an invalid file stops the gateway tools from loading and is reported (no partial registry). The JSON Schema in `inputSchema` becomes the tool's `parameters`; how it is converted to Pi's parameter type is settled by the spike in task 1.5.
+`services/agent-session/tools-gateway.config.yaml` has `tools:` (in-process) and `services:` (remote). It is validated and read when a conversation starts; an invalid file registers nothing and is reported. For `tools`, `inputSchema` is used as the tool's `parameters` unchanged (spike 1.5).
 
-**Alternatives considered:** programmatic-only registration (couples config to deployment), dynamic discovery from HTTP services (needs a registry and health checks; defer).
+### D5: Approval is one `tool_call` hook, in the chat page
 
-**Rationale**: The inventory is visible and auditable. Re-reading at conversation start gives "add a tool, start a new conversation" without a hot-reload mechanism.
+**Choice**: Classification is `read-only` or `mutation-gated`. In-process tools declare it. For a remote service, every tool is **mutation-gated unless listed in the service's `readOnlyTools`** (fail closed), with optional per-tool `approval` wording. One `tool_call` hook holds a gated call, asks the `ApprovalBroker`, and blocks the call with a plain reason on reject, timeout or cancel. The service emits `approval-request` over SSE; the chat page shows an approve/reject card; only the conversation's owner can answer (`POST /api/approvals`); default timeout 5 minutes. The hook, not the tool, owns approval, so in-process and remote tools behave identically. Nothing runs before approval.
 
-### D5: Approval for mutation-gated tools is requested in the chat page
+**Alternatives considered:** approval inside a gateway router (only reaches tools the gateway proxies); the extension popup (tied to a paired tab); Pi `ctx.ui` (no UI bound in SDK sessions).
 
-**Choice**: The service gets an `ApprovalBroker`. When a mutation-gated tool is called, its `execute` creates a proposal (id, tool, a human description built from the tool's template and arguments) and waits on the broker. The service emits an `approval-request` event on the existing SSE stream; the chat page shows an approve/reject card; the conversation owner answers through a new decision endpoint. Approval runs the tool. Rejection, or a timeout (default 5 minutes, per-tool override), returns a rejection result and the agent is told not to retry. Only the owner can decide; an unknown or already-decided id is rejected.
+### Mapping to `action-approval`
 
-**Alternatives considered:** reuse the browser-extension popup (tied to the browser-control WebSocket and a paired tab, unavailable for non-browser tools); a Pi `ctx.ui` confirm (SDK sessions have no UI bound).
-
-**Rationale**: The chat page is the one surface every tool shares. The semantics match `action-approval`: nothing runs before approval, and a rejection is final for that call.
-
-### D6: Transports
-
-**Choice**: Agent to gateway is an in-process call (D1). Gateway to standalone backends is Streamable HTTP (MCP spec). The MCP stdio server built in tasks 1.3 and 2.3 is kept as an optional adapter over the same core (for tests, tooling or another MCP client) and is not wired to the agent.
-
-### Mapping to `action-approval` (task 6.1)
-
-Kept from the browser-control flow: a proposal carries a correlation id, the action name, its parameters and a human-readable description; no action executes without an explicit accept; a rejection and an unanswered timeout both end in "did not run" outcomes the agent is told about. Different on purpose: the decision is made in the chat page, not the extension popup, because gateway tools have no bridged tab; the decision endpoint is owner-only. Not covered by this change: recording gateway approvals in the audit log that `action-audit-log` keeps for browser actions. The proposal id makes that a small follow-up (log proposal, decision and outcome under one id).
+Kept from the browser-control flow: a proposal carries an id, the action name, its parameters and a human description; nothing executes without an explicit accept; rejection and timeout both end in "did not run" outcomes the agent is told about. Different on purpose: the decision is made in the chat page and only by the owner. Not covered: recording these approvals in the audit log (the proposal id makes that a small follow-up).
 
 ## Risks / Trade-offs
 
-- **[Risk] A faulty tool affects the service process** (no child isolation) → Mitigation: every handler call is wrapped (errors become error results) and bounded by a timeout; heavy or risky tools belong in standalone services (D2).
-- **[Risk] Credential encryption key leakage** → Mitigation: the key is read from the environment, never logged or put in errors. Runbook covers rotation. Later: OS keychain or external vault.
-- **[Risk] Config drifts from reality** → Mitigation: validation at conversation start fails clearly; the startup probe reports unreachable backends.
-- **[Risk] Pi extension API assumptions** (schema conversion, allowlist matching) → Mitigation: spike task 1.5 before building on them.
-- **[Trade-off] Gateway tools are unavailable if the extension fails to load** → The agent stays usable for chat and browser tools; the failure is logged. Same posture as `TOOLS_UNAVAILABLE_WARNING`.
-- **[Trade-off] No hot reload inside a conversation** → A new conversation picks up changes.
+- **[Risk] A faulty in-process tool runs inside the service process** → handler errors become error results and calls are time-bounded; heavy or risky tools belong in standalone services.
+- **[Risk] A remote tool missing from `readOnlyTools` asks for approval needlessly** → that is the safe direction; list read-only tools explicitly.
+- **[Risk] Credential key leakage** → read from the environment, never logged; the runbook documents rotation by re-connecting accounts.
+- **[Risk] Bearer token fixed per conversation** → documented limitation (D1b); lazy session creation is the follow-up.
+- **[Trade-off] No hot reload inside a conversation** → a new conversation picks up config changes.
 
 ## Migration Plan
 
-Net-new infrastructure with no existing users:
-
-1. Add the extension behind `ENABLE_TOOLS_GATEWAY=true`.
-2. Prove routing with the `echo` in-process tool and the HTTP mock backend.
-3. Add approval and credential injection, each with tests.
-4. Enable for UAT users when ready.
-5. Extract a heavy tool into a standalone service when needed; the config makes that additive.
-
-Rollback: unset the flag; the session returns to browser-control only. Stored credentials are unaffected.
+Net-new, behind `ENABLE_TOOLS_GATEWAY=true`. Rollback: unset the flag. The rework replaces the first implementation's proxy and MCP server; nothing outside this change used them.
 
 ## Open Questions
 
-Resolved by spike 1.5 (`tests/tools-gateway-pi-spike.test.ts`, real SDK, no model call): `registerTool` takes the config's plain JSON Schema as `parameters` unchanged (Pi validates arguments against any JSON Schema, with coercion), a `tools: ['gateway__*']` allowlist admits `gateway__` tools and excludes other registered tools, and `execute` can wait for seconds (needed for approval). Deferred to later integration changes: Google OAuth flow, GitHub MCP choice, Neo4j connection use for vault queries. Relationship to `surface-browser-tools-availability`: independent; if that change lands first, gateway tools can report through the same availability status.
+Resolved by spikes: JSON Schema is accepted as tool parameters and `gateway__*` matches the allowlist (1.5); Pi MCP carries a per-session bearer header to an HTTP service, and a `tool_call` hook can hold and block MCP tools (`tests/pi-mcp-hook-spike.test.ts`). Deferred: user-facing flow to connect accounts, audit logging of approvals, lazy session creation, specific integrations.

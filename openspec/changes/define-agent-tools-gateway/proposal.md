@@ -6,10 +6,10 @@ The default agent currently has access only to browser-control tools via the con
 
 ## What Changes
 
-- Introduce a **Tools Gateway** that sits between the agent session and external tool providers. It runs inside the agent-session process as an inline Pi extension and registers its tools in each conversation's Pi session (no extra process).
-- The gateway gives the agent one uniform set of tools (`gateway__<tool>`) while internally routing calls to:
+- Introduce a **Tools Gateway** that sits between the agent session and external tool providers. It is thin and in-process: an inline Pi extension that registers in-process tools in each conversation's Pi session, one approval hook, and a credential resolver. Remote services use Pi's own MCP client; there is no gateway process, proxy or MCP server of our own.
+- The agent gets in-process tools as `gateway__<tool>` and remote services as `mcp__<service>__<tool>` (Pi's MCP client), under one set of rules:
   - **In-process modules** for lightweight tools (no external dependencies, fast path)
-  - **Standalone HTTP MCP services** for heavy capabilities (OAuth complexity, rate limits, independent scaling)
+  - **Standalone HTTP MCP services**, added through the `services:` config, for heavy capabilities (OAuth complexity, rate limits, independent scaling)
 - Establish a **per-user credential store** pattern for secure token management (Google OAuth, GitHub PATs, etc.), scoped by authenticated userId and enforced inside the gateway.
 - Define the **tool classification model** (read-only vs mutation-gated, approval flows) consistent with existing `agent-mcp-interface` and `browser-action-execution` specs.
 - Create the structural foundation for future capability additions (Gmail/Drive/Calendar integration, GitHub MCP, knowledge vault queries) without implementing any specific integrations in this change.
@@ -33,7 +33,7 @@ None. This change adds new infrastructure; it does not modify existing requireme
 
 ## Impact
 
-- **Code**: New directory `services/agent-session/src/tools-gateway/` containing the gateway core, the Pi extension adapter, an `ApprovalBroker`, and the credential store. `agent.ts` accepts extra extension factories and widens its tool allowlist; the server and chat page gain approval events and a decision endpoint.
+- **Code**: New directory `services/agent-session/src/tools-gateway/` containing the registry, the Pi extension (in-process tools and the approval hook), an `ApprovalBroker`, and the credential store. `agent.ts` accepts per-conversation session extras (extensions, MCP servers, allowlist patterns) and supports HTTP MCP servers; the server and chat page gain approval events and a decision endpoint.
 - **Relation to other changes**: independent of `surface-browser-tools-availability` (that change can later report gateway tool availability through the same status).
 - **Architecture Docs**: `docs/architecture.md` should be updated to describe the gateway layer between agent and tools. A new ADR documents the gateway decision: in-process Pi extension, hybrid routing, credential storage.
 - **No Breaking Changes**: Existing browser-control tools and connection-manager integration remain untouched. The gateway is additive infrastructure.

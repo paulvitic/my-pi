@@ -20,9 +20,9 @@
 
 ## 4. HTTP Service Proxy Implementation
 
-- [ ] 4.1 Add HTTP client dependency (e.g., `undici` or native `fetch`) to `services/agent-session/package.json`. Install and verify import works.
-- [ ] 4.2 Implement HTTP proxy function in `router.ts` that forwards MCP tool invocations to standalone service endpoints using Streamable HTTP transport or JSON-RPC. Handle connection errors, timeouts (default 30s), and upstream error responses. Write unit tests with mocked HTTP server.
-- [ ] 4.3 Create a minimal mock MCP server for testing: simple Node.js script that exposes one read-only tool (`mock_search`) returning canned results. Place in `tests/helpers/mock-mcp-server.ts`. Verify the gateway can proxy calls to it successfully.
+- [x] 4.1 Add HTTP client dependency (e.g., `undici` or native `fetch`) to `services/agent-session/package.json`. Install and verify import works.
+- [x] 4.2 Implement HTTP proxy function in `router.ts` that forwards MCP tool invocations to standalone service endpoints using Streamable HTTP transport or JSON-RPC. Handle connection errors, timeouts (default 30s), and upstream error responses. Write unit tests with mocked HTTP server.
+- [x] 4.3 Create a minimal mock MCP server for testing: simple Node.js script that exposes one read-only tool (`mock_search`) returning canned results. Place in `tests/helpers/mock-mcp-server.ts`. Verify the gateway can proxy calls to it successfully.
 
 ## 5. Per-User Credential Store
 

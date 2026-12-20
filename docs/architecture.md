@@ -3,7 +3,7 @@ type: Reference
 title: "Architecture Overview"
 tags: [my-pi]
 status: stable
-generated: { by: pi/claude-opus-4-6, at: 2026-12-19T12:44:54Z }
+generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T16:52:20Z }
 sources:
   - id: identity-service-doc
     resource: /identity-service.md
@@ -119,6 +119,27 @@ direction ([ADR 006](/decisions/006-identity-tenancy-and-browser-control-session
 **Technology:** TypeScript on Node.js (native type stripping), Pi SDK, `node:http`; chat page in
 TypeScript compiled with `tsc` only.
 
+### 2c. Tools Gateway (inside `services/agent-session/`) <a id="tools-gateway"></a>
+
+**Purpose:** Give the agent new capabilities (cloud mail and calendar, GitHub, knowledge vault) one tool at a time,
+without changing how the session is built and without a deployable per capability.
+Decision record: [ADR 008](/decisions/008-agent-tools-gateway.md). Runbook: [Agent Session Service](/agent-session-service.md#tools-gateway).
+
+**It is not a separate layer.** For each conversation the service reads `tools-gateway.config.yaml` and gives the
+Pi session three things: in-process tools (registered as `gateway__<tool>`), remote MCP services (handed to Pi's own
+MCP client, appearing as `mcp__<service>__<tool>`), and one approval hook.
+
+```
+Agent -- any tool call --> Pi session (in the agent-session process)
+                             |  approval hook: mutation-gated? ask the owner in the chat page, wait (approve / reject / timeout)
+                             +--> gateway__<tool>      in-process handler (gets the owner's credential in its context)
+                             +--> mcp__<service>__...  Pi's MCP client --> standalone MCP service (bearer header, 30 s timeout)
+                             +--> mcp__browser_control__...  the browser tools (their own approval, in the extension)
+```
+
+**Current Status:** ✅ Built, off by default (`ENABLE_TOOLS_GATEWAY=true`). No real integration uses it yet;
+the registry ships empty.
+
 ### 3. Session Management Service (Future)
 
 **Purpose:** Manage user identity and authentication state across services (the
@@ -227,6 +248,9 @@ Connection Manager, so there is no proxy hop.
 6. If accepted the action executes and its outcome is returned; if rejected or expired,
    nothing changes and the agent is told so
 
+Gateway tools that change something follow the same rules but are approved in the chat page by the
+conversation's owner (see [Tools Gateway](#tools-gateway)).
+
 ## Safety Architecture
 
 ### Dual-Layer Safety Controls
@@ -303,6 +327,7 @@ No containerization, orchestration, or queueing technology has been selected.
 - [Database Strategy](/database-strategy.md) - Data persistence decisions
 - [Auth Model](/auth-model.md) - Identity and authentication approach
 - [Browser Control](/browser-control.md) - Detailed POC documentation
+- [ADR 008: Agent Tools Gateway](/decisions/008-agent-tools-gateway.md) - How new tools reach the agent
 - [ADRs](decisions/) - Architecture decision records
 
 ---

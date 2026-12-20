@@ -1,5 +1,19 @@
 # Vault Update Log
 
+## 2026-12-20
+
+* **Creation**: Added [ADR 008: Agent Tools Gateway](/decisions/008-agent-tools-gateway.md) (draft until the
+  `define-agent-tools-gateway` change is archived).
+* **Update**: [Architecture](/architecture.md) gained "2c. Tools Gateway" with the routing flow and a pointer from the
+  approval flow. [Agent Session Service](/agent-session-service.md) gained a "Tools gateway" runbook (register a tool,
+  service URLs, approvals, credentials, key rotation, troubleshooting) and three environment variables.
+  [Index](/index.md) lists the ADR.
+* **Update**: Reworked the same pages after the design was simplified: there is no separate gateway layer. The agent's own MCP
+  client reaches remote services, one `tool_call` hook handles approval for every tool, and only in-process tools and
+  credential resolution remain ours. [ADR 008](/decisions/008-agent-tools-gateway.md), [Architecture](/architecture.md) and
+  the [runbook](/agent-session-service.md#tools-gateway) now describe `services:` config, fail-closed approval for remote
+  tools, and the owner-known-at-conversation-start limit for credentialed services.
+
 ## 2026-12-19
 
 * **Update**: Archive-time sync for `wire-identity-startup-in-agent-session` (vault_sync gate).

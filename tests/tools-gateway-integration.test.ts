@@ -1,0 +1,175 @@
+/** The gateway's session extras in a real Pi SDK session (no model call) and in service startup. */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { createSessionFactory, loadSdk, type AgentOptions, type AgentSdk } from '../services/agent-session/src/agent.ts';
+import { loadConfig, startService, type ServiceConfig } from '../services/agent-session/src/index.ts';
+import { ApprovalBroker } from '../services/agent-session/src/tools-gateway/approval-broker.ts';
+import { createGatewayExtras } from '../services/agent-session/src/tools-gateway/gateway-extension.ts';
+import { SYSTEM_PROMPT } from '../services/agent-session/src/system-prompt.ts';
+import { makeHostPiDir, mkTmp } from './helpers/agent-session-env.ts';
+
+const echoModule = join(import.meta.dirname, '..', 'services', 'agent-session', 'src', 'tools-gateway', 'modules', 'echo-tool.ts');
+
+function writeConfig(body: string): string {
+  const path = join(mkTmp('gw-int-'), 'c.yaml');
+  writeFileSync(path, body);
+  return path;
+}
+const echoConfig = () => writeConfig(`tools:
+  - name: echo
+    description: Echo a message
+    inputSchema: { type: object, properties: { message: { type: string } }, required: [message] }
+    classification: read-only
+    handler: "${echoModule}#echo"
+  - name: make_thing
+    description: Make a thing
+    inputSchema: { type: object, properties: { name: { type: string } } }
+    classification: mutation-gated
+    approval: { description: "Make {name}", timeoutMs: 2000 }
+    handler: "${echoModule}#echo"
+`);
+
+async function spiedSdk(): Promise<{ sdk: AgentSdk; captured: () => any }> {
+  const real = await loadSdk();
+  let session: unknown;
+  return {
+    sdk: { ...real, createAgentSession: async (o) => { const r = await real.createAgentSession(o); session = r.session; return r; } },
+    captured: () => session,
+  };
+}
+
+async function session(options: Partial<AgentOptions>) {
+  const { sdk, captured } = await spiedSdk();
+  const make = await createSessionFactory(
+    { cwd: mkTmp('gw-cwd-'), stateDir: mkTmp('gw-state-'), piDir: makeHostPiDir(join(mkTmp('gw-m-'), 'm')), systemPrompt: SYSTEM_PROMPT, ...options },
+    sdk,
+  );
+  const s = await make();
+  return { s, sdk: captured() };
+}
+
+test('gateway in a real session: in-process tools are registered as gateway__<tool> and run with the owner as user', async () => {
+  const loaded: string[][] = [];
+  const extras = createGatewayExtras({ configPath: echoConfig(), getUserId: () => 'owner-1', onLoaded: (n) => loaded.push([...n]) });
+  const { s, sdk } = await session({ sessionExtras: extras });
+  try {
+    assert.deepEqual(sdk.getActiveToolNames().sort(), ['gateway__echo', 'gateway__make_thing']);
+    assert.deepEqual(loaded, [['gateway__echo', 'gateway__make_thing']]);
+    for (const t of ['bash', 'read', 'write', 'edit']) assert.ok(!sdk.getActiveToolNames().includes(t));
+    const res = await sdk.getToolDefinition('gateway__echo').execute('c1', { message: 'hi' });
+    assert.deepEqual(JSON.parse(res.content[0].text), { echoed: 'hi', userId: 'owner-1', length: 2 });
+  } finally { await s.dispose(); }
+});
+
+test('gateway: an invalid configuration adds nothing and reports why; the session still works', async () => {
+  const errors: string[] = [];
+  const { s, sdk } = await session({ sessionExtras: createGatewayExtras({ configPath: writeConfig('tools: [{ name: Bad }]\n'), getUserId: () => null, onError: (m) => errors.push(m) }) });
+  try {
+    assert.deepEqual(sdk.getActiveToolNames(), []);
+    assert.equal(errors.length, 1);
+    assert.match(errors[0]!, /lower_snake_case/);
+  } finally { await s.dispose(); }
+});
+
+test('gateway: a failure preparing the extras leaves the conversation working, and says so', async () => {
+  const notes: string[] = [];
+  const { s, sdk } = await session({ sessionExtras: async () => { throw new Error('boom'); }, onToolsUnavailable: (m) => notes.push(m) });
+  try {
+    assert.deepEqual(sdk.getActiveToolNames(), []);
+    assert.match(notes.join(), /extra tools.*boom/);
+  } finally { await s.dispose(); }
+});
+
+test('gateway: configuration is re-read when a new conversation starts', async () => {
+  const path = writeConfig('tools: []\n');
+  const { sdk: spied, captured } = await spiedSdk();
+  const make = await createSessionFactory(
+    { cwd: mkTmp('c-'), stateDir: mkTmp('s-'), piDir: makeHostPiDir(join(mkTmp('m-'), 'm')), systemPrompt: SYSTEM_PROMPT, sessionExtras: createGatewayExtras({ configPath: path, getUserId: () => null }) },
+    spied,
+  );
+  const first = await make();
+  assert.deepEqual(captured().getActiveToolNames(), []);
+  writeFileSync(path, readFileSync(echoConfig(), 'utf8'));
+  const second = await make();
+  assert.deepEqual(captured().getActiveToolNames().sort(), ['gateway__echo', 'gateway__make_thing']);
+  await first.dispose(); await second.dispose();
+});
+
+test('gateway: an unreachable service is a warning, not a failure', async () => {
+  const cfg = writeConfig(`services:\n  - name: mock\n    url: "http://127.0.0.1:9/mcp"\n`);
+  const warnings: string[] = [];
+  let done: () => void = () => {};
+  const warned = new Promise<void>((r) => { done = r; });
+  const extras = await createGatewayExtras({ configPath: cfg, getUserId: () => null, probe: async () => false, onWarning: (m) => { warnings.push(m); done(); } })();
+  await warned;
+  assert.deepEqual((extras.mcpServers ?? []).map((s) => s.name), ['mock']);
+  assert.match(warnings[0]!, /not reachable for: mock/);
+});
+
+// ---------------------------------------------------------------- service startup and the flag
+
+const baseConfig = (): ServiceConfig => ({ port: 0, browserControlPort: 1, stateDir: mkTmp('svc-') });
+const capture = (): { opts: AgentOptions[]; deps: Parameters<typeof startService>[1] } => {
+  const opts: AgentOptions[] = [];
+  return {
+    opts,
+    deps: {
+      mcpServers: [],
+      staticDir: mkTmp('static-'),
+      createFactory: async (o: AgentOptions) => { opts.push(o); return async () => ({ prompt: async () => {}, abort: async () => {}, subscribe: () => () => {}, messages: [], dispose: async () => {} }); },
+    },
+  };
+};
+
+test('flag: ENABLE_TOOLS_GATEWAY is parsed; off by default', () => {
+  assert.equal(loadConfig({}).toolsGatewayEnabled, undefined);
+  assert.equal(loadConfig({ ENABLE_TOOLS_GATEWAY: 'true' }).toolsGatewayEnabled, true);
+  assert.equal(loadConfig({ ENABLE_TOOLS_GATEWAY: 'false' }).toolsGatewayEnabled, undefined);
+  assert.throws(() => loadConfig({ ENABLE_TOOLS_GATEWAY: 'yes' }), /ENABLE_TOOLS_GATEWAY/);
+  assert.equal(loadConfig({ TOOLS_GATEWAY_CONFIG: '/x.yaml' }).toolsGatewayConfig, '/x.yaml');
+});
+
+test('flag off: the agent gets exactly what it had before (no session extras)', async () => {
+  const { opts, deps } = capture();
+  const svc = await startService(baseConfig(), deps);
+  try {
+    assert.equal(opts.length, 1);
+    assert.equal(opts[0]!.sessionExtras, undefined);
+  } finally { await svc.close(); }
+});
+
+test('flag on: session extras are passed and report what loaded through the log', async () => {
+  const { opts, deps } = capture();
+  const lines: string[] = [];
+  const svc = await startService({ ...baseConfig(), toolsGatewayEnabled: true, toolsGatewayConfig: echoConfig() }, { ...deps, log: (l) => lines.push(l) });
+  try {
+    assert.equal(typeof opts[0]!.sessionExtras, 'function');
+    const extras = await opts[0]!.sessionExtras!();
+    assert.deepEqual(extras.toolPatterns, ['gateway__*']);
+    assert.equal(extras.extensionFactories?.length, 1);
+    assert.ok(lines.some((l) => /Tools gateway: 2 tool\(s\) available: gateway__echo, gateway__make_thing/.test(l)), lines.join('\n'));
+    assert.ok(lines.some((l) => /no credential store/.test(l)));
+  } finally { await svc.close(); }
+});
+
+test('flag on with a bad encryption key (identity on) refuses to start with a clear message', async () => {
+  const { deps } = capture();
+  await assert.rejects(
+    startService({ ...baseConfig(), toolsGatewayEnabled: true, identityEnabled: true, databaseUrl: process.env['DATABASE_URL'] || 'postgres://my_pi:dev_only_not_secret@localhost:5432/my_pi_identity', credentialEncryptionKey: 'c2hvcnQ=' }, deps),
+    /CREDENTIAL_ENCRYPTION_KEY must decode to 32 bytes/,
+  );
+});
+
+test('a conversation ending (reset or shutdown) cancels waiting approvals', async () => {
+  const { SessionHost } = await import('../services/agent-session/src/session-host.ts');
+  const broker = new ApprovalBroker();
+  const host = new SessionHost(async () => ({ prompt: async () => {}, abort: async () => {}, subscribe: () => () => {}, messages: [], dispose: async () => {} }), { onConversationEnd: () => broker.cancelAll() });
+  const waiting = broker.request({ tool: 't', description: 'd', timeoutMs: 5000 });
+  assert.equal(host.reset(), 'ok');
+  assert.equal(await waiting, 'cancelled');
+  const again = broker.request({ tool: 't', description: 'd', timeoutMs: 5000 });
+  await host.dispose();
+  assert.equal(await again, 'cancelled');
+});

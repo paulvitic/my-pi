@@ -58,6 +58,7 @@ export function mount(doc: Document, options: MountOptions): Mounted {
 
   const messagesEl = byId<HTMLElement>(doc, 'messages');
   const approvalEl = byId<HTMLElement>(doc, 'approval');
+  const proposalsEl = byId<HTMLElement>(doc, 'proposals');
   const statusEl = byId<HTMLElement>(doc, 'status');
   const errorEl = byId<HTMLElement>(doc, 'error');
   const form = byId<HTMLFormElement>(doc, 'composer');
@@ -99,9 +100,56 @@ export function mount(doc: Document, options: MountOptions): Mounted {
     });
   }
 
+  /** One card per waiting proposal. Text goes in through textContent only. */
+  function renderProposals(): void {
+    const wanted = state.proposals.map((p) => p.id);
+    for (const el of [...proposalsEl.children] as HTMLElement[]) {
+      if (!wanted.includes(el.dataset['id'] ?? '')) el.remove();
+    }
+    for (const p of state.proposals) {
+      if ([...proposalsEl.children].some((c) => (c as HTMLElement).dataset['id'] === p.id)) continue;
+      const card = doc.createElement('div');
+      card.className = 'proposal';
+      card.dataset['id'] = p.id;
+      card.setAttribute('role', 'group');
+      const title = doc.createElement('p');
+      title.className = 'proposal-title';
+      title.textContent = `Approve this action? ${p.description}`;
+      card.appendChild(title);
+      if (p.hint) {
+        const hint = doc.createElement('p');
+        hint.className = 'proposal-hint';
+        hint.textContent = p.hint;
+        card.appendChild(hint);
+      }
+      const actions = doc.createElement('div');
+      actions.className = 'proposal-actions';
+      for (const [label, decision] of [['Approve', 'approve'], ['Reject', 'reject']] as const) {
+        const btn = doc.createElement('button');
+        btn.type = 'button';
+        btn.textContent = label;
+        btn.dataset['decision'] = decision;
+        if (decision === 'reject') btn.className = 'secondary';
+        btn.addEventListener('click', () => {
+          for (const b of card.querySelectorAll('button')) (b as HTMLButtonElement).disabled = true;
+          void postJson('/api/approvals', { id: p.id, decision }).then((res) => {
+            if (res && !res.ok && res.status !== 409 && res.status !== 404) {
+              dispatch({ type: 'notice', message: 'Could not send your decision. Please try again.' });
+              for (const b of card.querySelectorAll('button')) (b as HTMLButtonElement).disabled = false;
+            }
+          });
+        });
+        actions.appendChild(btn);
+      }
+      card.appendChild(actions);
+      proposalsEl.appendChild(card);
+    }
+  }
+
   function render(): void {
     const nearBottom = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 80;
     renderMessages(state.messages);
+    renderProposals();
     setText(approvalEl, awaitingApproval(state) ? APPROVAL_MESSAGE : null);
     setText(statusEl, statusLine(state));
     setText(errorEl, state.error);

@@ -34,6 +34,7 @@ Only the Connection Manager and Browser Extension exist today. Concepts marked
 - [ADR 005: Deployment, Domain and Network](/decisions/005-deployment-domain-and-network.md) — LAN first but designed for remote; `myhelpers.app` with DNS-challenge TLS; remote path deferred
 - [ADR 006: Identity, Tenancy, Sessions and Extension Pairing](/decisions/006-identity-tenancy-and-browser-control-sessions.md) — passkeys + one-time invites; per-user tenancy rule; always-on connection manager with browser-control sessions
 - [ADR 007: Inference Routing, Provider Keys and Privacy Tiers](/decisions/007-inference-routing-provider-keys-and-privacy.md) — per-user provider setting, shared local queue, key-handling rules and privacy disclosure
+- [ADR 008: Agent Tools Gateway](/decisions/008-agent-tools-gateway.md) — no separate gateway: in-process tools, Pi's own MCP client for remote services, one approval hook, encrypted per-user credentials (draft until archive)
 
 ## Vault conventions
 

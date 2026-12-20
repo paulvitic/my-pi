@@ -13,6 +13,9 @@
  *   BROWSER_CONTROL_PORT      WebSocket port the browser extension connects to (default 8765)
  *   IDENTITY_ENABLED          "true" enables passkey authentication (default: off); requires DATABASE_URL
  *   DATABASE_URL              Postgres connection string for identity persistence (required when enabled)
+ *   ENABLE_TOOLS_GATEWAY      "true" adds the tools gateway tools (`gateway__*`) to the agent (default: off)
+ *   TOOLS_GATEWAY_CONFIG      gateway tool registry file (default: tools-gateway.config.yaml next to this service)
+ *   CREDENTIAL_ENCRYPTION_KEY 32-byte key (base64 or hex) for stored per-user tool credentials; needs identity
  *   IDENTITY_ORIGIN           Origin WebAuthn verifies against (default http://localhost:<port>; override for non-loopback)
  */
 
@@ -22,8 +25,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { PostgresDatabaseAdapter } from '@my-pi/identity';
-import { AgentConfigError, MCP_SERVER_NAME, createSessionFactory, type AgentOptions, type McpServerDefinition } from './agent.ts';
+import { AgentConfigError, MCP_SERVER_NAME, createSessionFactory, type AgentOptions, type McpServerDefinition, type StdioMcpServerDefinition } from './agent.ts';
 import { createAuthRoutes } from './auth-routes.ts';
+import { ApprovalBroker } from './tools-gateway/approval-broker.ts';
+import { CredentialKeyError, parseEncryptionKey, PostgresCredentialStore, type CredentialStore } from './tools-gateway/credential-store.ts';
+import { createGatewayExtras } from './tools-gateway/gateway-extension.ts';
 import { watchPairingCode } from './pairing-watch.ts';
 import { startServer, type AuditEntry, type RunningServer } from './server.ts';
 import { SessionHost } from './session-host.ts';
@@ -32,6 +38,8 @@ import type { SessionFactory } from './types.ts';
 
 export const DEFAULT_PORT = 8787;
 export const DEFAULT_BROWSER_CONTROL_PORT = 8765;
+/** Default gateway tool registry. */
+export const DEFAULT_TOOLS_GATEWAY_CONFIG = join(import.meta.dirname, '..', 'tools-gateway.config.yaml');
 /** Where the compiled chat page lives (see the `build` script). */
 export const DEFAULT_STATIC_DIR = join(import.meta.dirname, '..', 'dist', 'web');
 
@@ -48,6 +56,12 @@ export interface ServiceConfig {
   readonly databaseUrl?: string;
   /** Origin WebAuthn verifies against (default http://localhost:<port>). */
   readonly identityOrigin?: string;
+  /** ENABLE_TOOLS_GATEWAY — register the gateway's tools in every conversation (default off). */
+  readonly toolsGatewayEnabled?: boolean;
+  /** Path of the gateway tool registry (default: tools-gateway.config.yaml next to this service). */
+  readonly toolsGatewayConfig?: string;
+  /** CREDENTIAL_ENCRYPTION_KEY, as given (validated at startup when the gateway and identity are on). */
+  readonly credentialEncryptionKey?: string;
 }
 
 /** How long to wait for the identity database to answer before refusing to start. */
@@ -86,6 +100,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>, ho
   const identityEnabled = parseBool('IDENTITY_ENABLED', env['IDENTITY_ENABLED']);
   const databaseUrl = env['DATABASE_URL'] ?? '';
   const identityOrigin = env['IDENTITY_ORIGIN'];
+  const toolsGatewayEnabled = parseBool('ENABLE_TOOLS_GATEWAY', env['ENABLE_TOOLS_GATEWAY']);
   return {
     port,
     browserControlPort,
@@ -94,6 +109,9 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>, ho
     ...(piDir ? { piDir } : {}),
     ...(identityEnabled ? { identityEnabled, databaseUrl } : {}),
     ...(identityOrigin !== undefined && identityOrigin !== '' ? { identityOrigin } : {}),
+    ...(toolsGatewayEnabled ? { toolsGatewayEnabled } : {}),
+    ...(env['TOOLS_GATEWAY_CONFIG'] ? { toolsGatewayConfig: env['TOOLS_GATEWAY_CONFIG'] } : {}),
+    ...(env['CREDENTIAL_ENCRYPTION_KEY'] ? { credentialEncryptionKey: env['CREDENTIAL_ENCRYPTION_KEY'] } : {}),
   };
 }
 
@@ -134,7 +152,7 @@ export interface RunningService {
 export const BROWSER_CONTROL_ENTRY = join(import.meta.dirname, '..', '..', 'connection-manager', 'mcp-stdio.js');
 
 /** The browser-control server as the agent's MCP client starts it (design D3). */
-export function browserControlServer(config: ServiceConfig): McpServerDefinition {
+export function browserControlServer(config: ServiceConfig): StdioMcpServerDefinition {
   return {
     name: MCP_SERVER_NAME,
     command: process.execPath,
@@ -197,6 +215,32 @@ export async function startService(config: ServiceConfig, deps: StartDeps = {}):
   const cwd = mkdtempSync(join(tmpdir(), 'agent-session-'));
 
   const mcpServers = deps.mcpServers ?? [browserControlServer(config)];
+
+  // Tools gateway (off unless ENABLE_TOOLS_GATEWAY=true): an inline Pi extension per conversation.
+  const approvals = new ApprovalBroker();
+  let hostRef: SessionHost | undefined;
+  let credentials: CredentialStore | undefined;
+  if (config.toolsGatewayEnabled && identity && config.credentialEncryptionKey) {
+    try {
+      credentials = new PostgresCredentialStore(identity.pool, parseEncryptionKey(config.credentialEncryptionKey));
+    } catch (err) {
+      if (identity) await identity.pool.end().catch(() => {});
+      rmSync(cwd, { recursive: true, force: true });
+      throw err instanceof CredentialKeyError ? new ConfigError(err.message) : err;
+    }
+  }
+  const gateway = config.toolsGatewayEnabled
+    ? createGatewayExtras({
+        configPath: config.toolsGatewayConfig ?? DEFAULT_TOOLS_GATEWAY_CONFIG,
+        getUserId: () => hostRef?.ownerUserId ?? null,
+        ...(credentials ? { credentials } : {}),
+        approvals,
+        onLoaded: (names) => log(names.length > 0 ? `Tools gateway: ${names.length} tool(s) available: ${names.join(', ')}` : 'Tools gateway: enabled, no tools are configured.'),
+        onWarning: (message) => log(`Warning: ${message}`),
+        onError: (message) => log(`Warning: ${message}. The gateway tools are not available in this conversation.`),
+      })
+    : undefined;
+
   let factory: SessionFactory;
   try {
     factory = await (deps.createFactory ?? ((o: AgentOptions) => createSessionFactory(o)))({
@@ -204,6 +248,7 @@ export async function startService(config: ServiceConfig, deps: StartDeps = {}):
       stateDir: config.stateDir,
       systemPrompt: SYSTEM_PROMPT,
       mcpServers,
+      ...(gateway ? { sessionExtras: gateway } : {}),
       ...(deps.toolsTimeoutMs !== undefined ? { toolsTimeoutMs: deps.toolsTimeoutMs } : {}),
       onToolsUnavailable: (message) => log(`Warning: ${message}`),
       ...(config.model ? { model: config.model } : {}),
@@ -214,11 +259,13 @@ export async function startService(config: ServiceConfig, deps: StartDeps = {}):
     throw err;
   }
 
-  const host = new SessionHost(factory, { eager: true, onStartError: (err) => log(`Warning: could not start the conversation yet (${err instanceof Error ? err.message : String(err)}); it will be retried with the first message.`) });
+  const host = new SessionHost(factory, { eager: true, onConversationEnd: () => approvals.cancelAll(), onStartError: (err) => log(`Warning: could not start the conversation yet (${err instanceof Error ? err.message : String(err)}); it will be retried with the first message.`) });
+  hostRef = host;
   let server: RunningServer;
   try {
     server = await startServer({
       host,
+      ...(config.toolsGatewayEnabled ? { approvals } : {}),
       staticDir: deps.staticDir ?? DEFAULT_STATIC_DIR,
       port: config.port,
       ...(identity
@@ -238,6 +285,7 @@ export async function startService(config: ServiceConfig, deps: StartDeps = {}):
   }
   const modelName = (factory as { modelName?: string }).modelName;
   if (modelName) log(`Model: ${modelName}`);
+  if (config.toolsGatewayEnabled && !credentials) log('Tools gateway: no credential store (needs identity and CREDENTIAL_ENCRYPTION_KEY); tools that need a credential will report it missing.');
   if (identity) log('Identity: enabled (passkey login required for protected endpoints)');
   log(`Chat page: ${server.url}`);
   log(`State directory: ${config.stateDir}`);

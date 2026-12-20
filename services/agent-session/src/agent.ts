@@ -31,11 +31,30 @@ export class AgentConfigError extends Error {
   }
 }
 
-export interface McpServerDefinition {
+/** A local MCP server started as a child process (stdio). */
+export interface StdioMcpServerDefinition {
   readonly name: string;
   readonly command: string;
   readonly args: readonly string[];
   readonly env?: Readonly<Record<string, string>>;
+}
+
+/** A remote MCP server reached over Streamable HTTP. `headers` may carry a bearer credential. */
+export interface HttpMcpServerDefinition {
+  readonly name: string;
+  readonly url: string;
+  readonly headers?: Readonly<Record<string, string>>;
+  /** Request timeout in seconds for this server (Pi's default is 60). */
+  readonly timeoutSeconds?: number;
+}
+
+export type McpServerDefinition = StdioMcpServerDefinition | HttpMcpServerDefinition;
+
+/** What a conversation's session gets beyond the browser tools (see AgentOptions.sessionExtras). */
+export interface SessionExtras {
+  readonly extensionFactories?: readonly ((pi: never) => void)[];
+  readonly mcpServers?: readonly McpServerDefinition[];
+  readonly toolPatterns?: readonly string[];
 }
 
 export interface AgentOptions {
@@ -52,6 +71,12 @@ export interface AgentOptions {
   readonly mcpServers?: readonly McpServerDefinition[];
   /** How long to wait for the MCP tools to appear before reporting them unavailable. Default 10 s. */
   readonly toolsTimeoutMs?: number;
+  /**
+   * Extras for each conversation's session, resolved when that session is built: inline extensions
+   * (Pi runs them for that conversation), more MCP servers, and tool-name patterns for the allowlist.
+   * Used by the tools gateway; a failure here leaves the conversation without the extras.
+   */
+  readonly sessionExtras?: () => Promise<SessionExtras>;
   /** Called when the configured MCP tools did not become available (console reporting). */
   readonly onToolsUnavailable?: (message: string) => void;
 }
@@ -192,20 +217,29 @@ export async function createSessionFactory(options: AgentOptions, sdk?: AgentSdk
   });
   const model = await resolveModel(runtime, options, piDir);
 
-  const servers = (options.mcpServers ?? []).map((s) => ({
+  const toServer = (s: McpServerDefinition) => ({
     name: s.name,
     config: {
-      command: s.command,
-      args: [...s.args],
-      ...(s.env ? { env: { ...s.env } } : {}),
+      ...('url' in s
+        ? { url: s.url, ...(s.headers ? { headers: { ...s.headers } } : {}), ...(s.timeoutSeconds !== undefined ? { timeout: s.timeoutSeconds } : {}) }
+        : { command: s.command, args: [...s.args], ...(s.env ? { env: { ...s.env } } : {}) }),
       // "direct" declares the tools to the model; the default would hide them behind codemode.
       exposure: 'direct',
     },
     source: 'agent-session',
     scope: 'extension',
-  }));
+  });
 
   const factory = async (): Promise<AgentSessionLike> => {
+    let extras: SessionExtras = {};
+    if (options.sessionExtras) {
+      try {
+        extras = await options.sessionExtras();
+      } catch (err) {
+        options.onToolsUnavailable?.(`Could not prepare the extra tools for this conversation: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    const servers = [...(options.mcpServers ?? []), ...(extras.mcpServers ?? [])].map(toServer);
     // Nothing is read from the host's saved settings except the default model (resolved above).
     const settingsManager = api.SettingsManager.inMemory({});
     const resourceLoader = new api.DefaultResourceLoader({
@@ -219,7 +253,7 @@ export async function createSessionFactory(options: AgentOptions, sdk?: AgentSdk
       noThemes: true,
       systemPrompt: options.systemPrompt,
       // The user's mcp.json is never read: the configuration is supplied inline.
-      extensionFactories: [api.createMcpExtension({ loadConfig: () => ({ servers, errors: [] }) })],
+      extensionFactories: [api.createMcpExtension({ loadConfig: () => ({ servers, errors: [] }) }), ...(extras.extensionFactories ?? [])],
     });
     await resourceLoader.reload();
 
@@ -232,13 +266,13 @@ export async function createSessionFactory(options: AgentOptions, sdk?: AgentSdk
       settingsManager,
       sessionManager: api.SessionManager.inMemory(options.cwd),
       // Explicit allowlist: only the browser-control tools. Built-in shell/file tools are not on it.
-      tools: [BROWSER_TOOLS_PATTERN],
+      tools: [BROWSER_TOOLS_PATTERN, ...(extras.toolPatterns ?? [])],
     });
     // SDK sessions do not start extensions on their own; this connects the MCP servers.
     await session.bindExtensions({});
 
     let warning: string | undefined;
-    if (servers.length > 0) {
+    if ((options.mcpServers ?? []).length > 0) {
       const ok = await waitForTools(session, options.toolsTimeoutMs ?? 10_000);
       if (!ok) {
         warning = TOOLS_UNAVAILABLE_WARNING;

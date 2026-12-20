@@ -33,7 +33,10 @@ export type ServiceEvent =
   | { readonly type: 'tool-start'; readonly id: string; readonly name: string; readonly approval: boolean }
   | { readonly type: 'tool-end'; readonly id: string; readonly name: string; readonly ok: boolean }
   | { readonly type: 'run-end'; readonly aborted: boolean }
-  | { readonly type: 'error'; readonly message: string };
+  | { readonly type: 'error'; readonly message: string }
+  /** A gateway tool is waiting for the user to approve or reject an action (design D5). */
+  | { readonly type: 'approval-request'; readonly id: string; readonly tool: string; readonly description: string; readonly hint?: string; readonly timeoutMs: number }
+  | { readonly type: 'approval-resolved'; readonly id: string; readonly outcome: 'approved' | 'rejected' | 'timeout' | 'cancelled' };
 
 /** One line of conversation history as shown to a person: text only. */
 export interface HistoryEntry {

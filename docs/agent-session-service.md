@@ -131,6 +131,16 @@ only be stored through `PostgresCredentialStore` in code, so that flow is for a 
 (`DELETE FROM user_credentials;`); users reconnect their accounts. Old rows cannot be read with a new
 key, and nothing is silently re-encrypted.
 
+**Try it with the mock backend** (development only):
+
+```bash
+node tests/helpers/run-mock-mcp-server.ts 3901
+ENABLE_TOOLS_GATEWAY=true TOOLS_GATEWAY_CONFIG=services/agent-session/tools-gateway.config.mock.yaml pnpm start:agent
+```
+
+Ask the assistant to search for something: it calls `gateway__mock_search` and quotes the canned results.
+Stop the mock and ask again to see the graceful error; restart it and the next call works.
+
 **Troubleshooting.**
 
 | Symptom | Likely cause |

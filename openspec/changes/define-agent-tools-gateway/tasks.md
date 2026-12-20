@@ -57,9 +57,9 @@
 
 ## 9. End-to-End Validation with Mock Backend
 
-- [ ] 9.1 Wire up the mock MCP server from task 4.3 as a real HTTP backend for one test tool (`mock_search`). Configure it in `tools-gateway.config.yaml` pointing to localhost port.
-- [ ] 9.2 Start the agent session with `ENABLE_TOOLS_GATEWAY=true`, send a chat message asking the agent to use `mock_search`, verify the full flow works: agent invokes `gateway__mock_search` → gateway routes to mock backend → result returned to agent → agent responds to user. Document observation in PR description.
-- [ ] 9.3 Test error handling: stop the mock backend mid-conversation, invoke the tool again, verify gateway returns graceful error and agent can continue chatting. Restart backend, verify recovery.
+- [x] 9.1 Wire up the mock MCP server from task 4.3 as a real HTTP backend for one test tool (`mock_search`). Configure it in `tools-gateway.config.yaml` pointing to localhost port.
+- [x] 9.2 Start the agent session with `ENABLE_TOOLS_GATEWAY=true`, send a chat message asking the agent to use `mock_search`, verify the full flow works: agent invokes `gateway__mock_search` → gateway routes to mock backend → result returned to agent → agent responds to user. Document observation in PR description.
+- [x] 9.3 Test error handling: stop the mock backend mid-conversation, invoke the tool again, verify gateway returns graceful error and agent can continue chatting. Restart backend, verify recovery.
 
 ## Workflow follow-up
 

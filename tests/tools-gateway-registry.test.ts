@@ -50,3 +50,8 @@ test('registry: approval metadata is accepted on mutation-gated tools only and v
   assert.throws(() => buildRegistry({ tools: [{ ...gated, approval: { description: '' } }] }, base), /description/);
   assert.equal(buildRegistry({ tools: [gated] }, base).get('make')?.approval, undefined);
 });
+
+test('registry: the development mock config is valid', () => {
+  const reg = loadRegistry(join(base, 'tools-gateway.config.mock.yaml'));
+  assert.deepEqual([...reg.keys()], ['mock_search']);
+});

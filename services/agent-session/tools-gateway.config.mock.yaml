@@ -1,0 +1,10 @@
+# Development only: points the gateway at the mock backend for a manual end-to-end check.
+#   node tests/helpers/run-mock-mcp-server.ts 3901
+#   ENABLE_TOOLS_GATEWAY=true TOOLS_GATEWAY_CONFIG=services/agent-session/tools-gateway.config.mock.yaml pnpm start:agent
+# Then ask the assistant to search for something; it should use gateway__mock_search.
+tools:
+  - name: mock_search
+    description: Search the mock backend (returns canned results).
+    inputSchema: { type: object, properties: { query: { type: string } }, required: [query] }
+    classification: read-only
+    backend: { type: http-service, url: "http://127.0.0.1:3901/mcp", timeoutMs: 5000 }

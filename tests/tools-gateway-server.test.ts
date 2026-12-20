@@ -50,3 +50,31 @@ test('gateway: the stdio entry starts and responds to a tool listing', async () 
   assert.deepEqual((await client.listTools()).tools, []);
   await client.close();
 });
+
+test('gateway: tools from the config file appear in the tool list; an invalid config stops it', async () => {
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { StdioClientTransport } = await import('@modelcontextprotocol/sdk/client/stdio.js');
+  const dir = mkdtempSync(join(tmpdir(), 'gw-'));
+  const entry = new URL('../services/agent-session/src/tools-gateway/stdio.ts', import.meta.url).pathname;
+  const cfg = join(dir, 'c.yaml');
+  writeFileSync(cfg, `tools:
+  - name: mock_search
+    description: Search
+    inputSchema: { type: object }
+    classification: read-only
+    backend: { type: http-service, url: "http://127.0.0.1:9/mcp" }
+`);
+  const client = new Client({ name: 'test', version: '0.0.0' });
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [entry], env: { ...process.env, TOOLS_GATEWAY_CONFIG: cfg } as Record<string, string>, stderr: 'ignore' }));
+  assert.deepEqual((await client.listTools()).tools.map((t) => t.name), ['mock_search']);
+  await client.close();
+
+  const bad = join(dir, 'bad.yaml');
+  writeFileSync(bad, 'tools: [{ name: Bad }]\n');
+  const { spawnSync } = await import('node:child_process');
+  const r = spawnSync(process.execPath, [entry], { env: { ...process.env, TOOLS_GATEWAY_CONFIG: bad }, encoding: 'utf8' });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /lower_snake_case/);
+});

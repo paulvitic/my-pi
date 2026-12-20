@@ -8,9 +8,9 @@
 
 ## 2. Tool Registry and Config Loading
 
-- [ ] 2.1 Create `tools-gateway.config.yaml` at repo root or `services/agent-session/` with initial structure: empty tools array plus metadata comment block explaining the format. Validate YAML parses correctly.
-- [ ] 2.2 Implement config loader in `registry.ts` that reads the YAML file, validates each tool entry against the `ToolRegistration` interface, and returns a typed registry map. Add error handling for invalid configs (missing fields, bad URLs). Write unit tests covering valid config, missing handler, and unreachable service URL cases.
-- [ ] 2.3 Wire config loading into gateway startup so tools appear in the MCP tool list after registration. Write integration test that spawns the gateway, queries its tool list, and verifies expected tools are present.
+- [x] 2.1 Create `tools-gateway.config.yaml` at repo root or `services/agent-session/` with initial structure: empty tools array plus metadata comment block explaining the format. Validate YAML parses correctly.
+- [x] 2.2 Implement config loader in `registry.ts` that reads the YAML file, validates each tool entry against the `ToolRegistration` interface, and returns a typed registry map. Add error handling for invalid configs (missing fields, bad URLs). Write unit tests covering valid config, missing handler, and unreachable service URL cases.
+- [x] 2.3 Wire config loading into gateway startup so tools appear in the MCP tool list after registration. Write integration test that spawns the gateway, queries its tool list, and verifies expected tools are present.
 
 ## 3. In-Process Tool Handler Infrastructure
 

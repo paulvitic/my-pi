@@ -17,6 +17,19 @@ export type ToolBackend =
   | { readonly type: 'in-process'; readonly handler: string }
   | { readonly type: 'http-service'; readonly url: string; readonly timeoutMs?: number };
 
+/** How a mutation-gated tool is presented to the user for approval. */
+export interface ApprovalMetadata {
+  /** Template for the description; `{param}` is replaced by that argument's value. */
+  readonly description?: string;
+  /** A short note shown under the description, for example what cannot be undone. */
+  readonly hint?: string;
+  /** How long to wait for a decision before treating it as a rejection. Default 5 minutes. */
+  readonly timeoutMs?: number;
+}
+
+/** Default time the user has to decide on a proposal. */
+export const DEFAULT_APPROVAL_TIMEOUT_MS = 5 * 60_000;
+
 /** One tool as declared in the gateway configuration. */
 export interface ToolRegistration {
   readonly name: string;
@@ -27,6 +40,8 @@ export interface ToolRegistration {
   readonly backend: ToolBackend;
   /** Credential the gateway injects for the current user; never supplied by the agent. */
   readonly credentialType?: CredentialType;
+  /** Presentation and timeout of the approval request. Only for `mutation-gated` tools. */
+  readonly approval?: ApprovalMetadata;
 }
 
 /** Who a tool call is for and what the gateway resolved on their behalf. */

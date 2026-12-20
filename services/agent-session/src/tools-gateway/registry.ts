@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
-import { CREDENTIAL_TYPES, type CredentialType, type ToolBackend, type ToolClassification, type ToolRegistration } from './types.ts';
+import { CREDENTIAL_TYPES, type ApprovalMetadata, type CredentialType, type ToolBackend, type ToolClassification, type ToolRegistration } from './types.ts';
 
 /** Tools the gateway serves, by name. Populated from configuration (see loadRegistry). */
 export type ToolRegistry = ReadonlyMap<string, ToolRegistration>;
@@ -55,6 +55,21 @@ function parseBackend(label: string, raw: unknown, baseDir: string): ToolBackend
   throw new RegistryConfigError(`${label}: backend "type" must be "in-process" or "http-service"`);
 }
 
+function parseApproval(label: string, raw: unknown, classification: ToolClassification): ApprovalMetadata | undefined {
+  if (raw === undefined) return undefined;
+  if (classification !== 'mutation-gated') throw new RegistryConfigError(`${label}: "approval" only applies to mutation-gated tools`);
+  if (!isObj(raw)) throw new RegistryConfigError(`${label}: "approval" must be a mapping`);
+  const { description, hint, timeoutMs } = raw;
+  if (description !== undefined && (typeof description !== 'string' || description.trim() === '')) throw new RegistryConfigError(`${label}: approval "description" must be a non-empty string`);
+  if (hint !== undefined && typeof hint !== 'string') throw new RegistryConfigError(`${label}: approval "hint" must be a string`);
+  if (timeoutMs !== undefined && (typeof timeoutMs !== 'number' || !(timeoutMs > 0))) throw new RegistryConfigError(`${label}: approval "timeoutMs" must be a positive number`);
+  return {
+    ...(description !== undefined ? { description: description as string } : {}),
+    ...(hint !== undefined ? { hint: hint as string } : {}),
+    ...(timeoutMs !== undefined ? { timeoutMs: timeoutMs as number } : {}),
+  };
+}
+
 function parseTool(raw: unknown, index: number, baseDir: string): ToolRegistration {
   if (!isObj(raw)) throw new RegistryConfigError(`tools[${index}]: must be a mapping`);
   const name = raw['name'];
@@ -76,6 +91,7 @@ function parseTool(raw: unknown, index: number, baseDir: string): ToolRegistrati
   if (credentialType !== undefined && !CREDENTIAL_TYPES.includes(credentialType as CredentialType)) {
     throw new RegistryConfigError(`${label}: "credentialType" must be one of ${CREDENTIAL_TYPES.join(', ')}`);
   }
+  const approval = parseApproval(label, raw['approval'], classification as ToolClassification);
   return {
     name,
     description,
@@ -83,6 +99,7 @@ function parseTool(raw: unknown, index: number, baseDir: string): ToolRegistrati
     classification: classification as ToolClassification,
     backend: parseBackend(label, raw['backend'], baseDir),
     ...(credentialType !== undefined ? { credentialType: credentialType as CredentialType } : {}),
+    ...(approval !== undefined ? { approval } : {}),
   };
 }
 

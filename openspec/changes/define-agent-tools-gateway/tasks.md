@@ -36,8 +36,8 @@
 
 ## 6. Approval Flow for Mutation-Gated Tools
 
-- [ ] 6.1 Review the `action-approval` spec and the browser-control approval path for semantics to keep (nothing runs before approval; a rejection is final). Record the mapping in a short note in design.md.
-- [ ] 6.2 Extend the registry for approval metadata on mutation-gated tools: description template, timeout (default 5 minutes), presentation hints. Update validation and tests.
+- [x] 6.1 Review the `action-approval` spec and the browser-control approval path for semantics to keep (nothing runs before approval; a rejection is final). Record the mapping in a short note in design.md.
+- [x] 6.2 Extend the registry for approval metadata on mutation-gated tools: description template, timeout (default 5 minutes), presentation hints. Update validation and tests.
 - [ ] 6.3 Implement `ApprovalBroker` in the service: create a proposal, wait for a decision with timeout, resolve approve/reject/timeout, refuse unknown or already decided ids. Unit-test all outcomes.
 - [ ] 6.4 Surface proposals to the user: add an `approval-request` service event (and a matching resolved event) on the SSE stream, and an owner-only decision endpoint on the HTTP server (unauthenticated and non-owner callers refused). Add server tests.
 - [ ] 6.5 Show an approve/reject card in the chat page and send the decision. Add or extend a UI test.

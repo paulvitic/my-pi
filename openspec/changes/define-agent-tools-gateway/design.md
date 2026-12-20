@@ -82,6 +82,10 @@ In-process tools execute directly. HTTP tools are proxied by the gateway's own M
 
 **Choice**: Agent to gateway is an in-process call (D1). Gateway to standalone backends is Streamable HTTP (MCP spec). The MCP stdio server built in tasks 1.3 and 2.3 is kept as an optional adapter over the same core (for tests, tooling or another MCP client) and is not wired to the agent.
 
+### Mapping to `action-approval` (task 6.1)
+
+Kept from the browser-control flow: a proposal carries a correlation id, the action name, its parameters and a human-readable description; no action executes without an explicit accept; a rejection and an unanswered timeout both end in "did not run" outcomes the agent is told about. Different on purpose: the decision is made in the chat page, not the extension popup, because gateway tools have no bridged tab; the decision endpoint is owner-only. Not covered by this change: recording gateway approvals in the audit log that `action-audit-log` keeps for browser actions. The proposal id makes that a small follow-up (log proposal, decision and outcome under one id).
+
 ## Risks / Trade-offs
 
 - **[Risk] A faulty tool affects the service process** (no child isolation) → Mitigation: every handler call is wrapped (errors become error results) and bounded by a timeout; heavy or risky tools belong in standalone services (D2).

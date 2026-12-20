@@ -13,7 +13,9 @@
 #                      { type: http-service, url: "http://host:port/mcp", timeoutMs: 30000 }
 #   credentialType   optional: google_oauth | github_pat. The gateway injects the current
 #                    user's credential; the agent never supplies it.
-#   approval         optional, for mutation-gated tools (see approval notes in the design)
+#   approval         optional, mutation-gated tools only:
+#                      { description: "Create branch {branch}", hint: "Cannot be undone", timeoutMs: 300000 }
+#                    `{param}` is replaced by that argument; the user sees it in the chat page.
 #
 # Example:
 #   - name: knowledge_vault_query

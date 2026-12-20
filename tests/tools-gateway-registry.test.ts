@@ -40,3 +40,13 @@ test('registry: an unreachable service URL still loads but is reported by the st
   assert.deepEqual(await findUnreachableServices(reg, async () => false), ['search']);
   assert.deepEqual(await findUnreachableServices(reg, async () => true), []);
 });
+
+test('registry: approval metadata is accepted on mutation-gated tools only and validated', () => {
+  const gated = { ...http, name: 'make', classification: 'mutation-gated' };
+  const reg = buildRegistry({ tools: [{ ...gated, approval: { description: 'Create {branch}', hint: 'Cannot be undone', timeoutMs: 1000 } }] }, base);
+  assert.deepEqual(reg.get('make')?.approval, { description: 'Create {branch}', hint: 'Cannot be undone', timeoutMs: 1000 });
+  assert.throws(() => buildRegistry({ tools: [{ ...http, approval: {} }] }, base), /only applies to mutation-gated/);
+  assert.throws(() => buildRegistry({ tools: [{ ...gated, approval: { timeoutMs: -1 } }] }, base), /timeoutMs/);
+  assert.throws(() => buildRegistry({ tools: [{ ...gated, approval: { description: '' } }] }, base), /description/);
+  assert.equal(buildRegistry({ tools: [gated] }, base).get('make')?.approval, undefined);
+});

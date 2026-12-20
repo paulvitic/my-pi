@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: One agent conversation per service
-The service SHALL host one agent conversation per authenticated user, each held in memory. When identity is disabled, there is a single conversation bound to an implicit local user (preserving current behavior). When identity is enabled, each conversation is scoped to the userId resolved from the bearer token, and a user can start a new conversation only in their own session. A conversation's history SHALL be discarded when the service stops, when that user starts a new conversation, or when the user's session ends from idleness.
+The service SHALL host one agent conversation per authenticated user, each held in memory. When identity is disabled, there is a single conversation bound to an implicit local user (preserving current behavior). When identity is enabled, each conversation is scoped to the userId resolved from the bearer token, and a user can start a new conversation only in their own session. A conversation's history SHALL be discarded when the service stops, when that user starts a new conversation, or when the user's session ends.
 
 #### Scenario: Conversation continues across messages
 - **WHEN** the user sends a second message after the agent has answered the first
@@ -24,3 +24,49 @@ The service SHALL host one agent conversation per authenticated user, each held 
 #### Scenario: Unauthenticated session start blocked when identity enabled
 - **WHEN** identity is enabled and no bearer token accompanies a message or reset request
 - **THEN** no conversation is created and a 401 is returned
+
+### Requirement: Browser-control tools come from the browser-control MCP server
+The service SHALL start the repository's browser-control MCP server as a child process for the session that holds the browser tools (one session at a time) and make its tools directly available to that session's agent. The child's diagnostic output, including the extension pairing code, SHALL be passed through to the service's console so the operator can see it. The pairing code SHALL NOT be exposed to the agent or the chat page.
+
+#### Scenario: Tools are available
+- **WHEN** a session holds the browser tools and the browser-control server has connected
+- **THEN** the agent can call the browser-control tools
+
+#### Scenario: Operator can pair the extension
+- **WHEN** a session takes the browser tools
+- **THEN** the browser-control server's pairing code appears in the service's console output, without any further message having been sent
+
+#### Scenario: New conversation restarts the tools
+- **WHEN** the session holding the browser tools starts a new conversation
+- **THEN** the browser tools start again for it and the new pairing code appears in the console, without any message having been sent
+
+#### Scenario: Browser-control server unavailable
+- **WHEN** the child process fails to start or exits
+- **THEN** the service reports this and the agent's browser tools are unavailable, while plain conversation still works
+
+#### Scenario: Session without the browser tools
+- **WHEN** another session holds the browser tools
+- **THEN** this session's agent is told the browser tools are unavailable and plain conversation still works
+
+### Requirement: One run at a time with a normalised event stream
+Each conversation SHALL process one run at a time, and across all conversations only one run at a time SHALL use the local model. The service SHALL translate the underlying session's activity into a small, stable set of events: run started, text delta, tool started, tool finished, run finished, and error. Tool events SHALL carry the tool name and whether the tool needs user approval, and SHALL NOT carry the tool's arguments or results.
+
+#### Scenario: Events for a simple reply
+- **WHEN** the agent answers without using tools
+- **THEN** the events are run started, one or more text deltas, then run finished
+
+#### Scenario: Events around a browser tool call
+- **WHEN** the agent calls a browser-control tool
+- **THEN** a tool-started event precedes and a tool-finished event follows, naming the tool and marking whether it awaits approval
+
+#### Scenario: Approval-gated tools are marked
+- **WHEN** the agent calls a propose tool
+- **THEN** the tool-started event marks it as awaiting the user's approval
+
+#### Scenario: Message while a run is active
+- **WHEN** a message arrives while a run is active in the same conversation
+- **THEN** it is rejected with a busy indication and the active run is unaffected
+
+#### Scenario: Message while another user holds the local model
+- **WHEN** a message arrives while another user's run holds the local model
+- **THEN** it is refused with a distinct "local model busy" indication and no run starts

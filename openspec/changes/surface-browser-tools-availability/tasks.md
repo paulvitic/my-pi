@@ -2,7 +2,7 @@
 
 ## 1. Confirm the cause
 
-- [ ] 1.1 Reproduce: start a standalone `pnpm dev:server`, then start the agent-session service and open a conversation. Confirm the agent has no browser tools and note the console output. If the cause differs, pause and update the artifacts.
+- [x] 1.1 Reproduce: start a standalone `pnpm dev:server`, then start the agent-session service and open a conversation. Confirm the agent has no browser tools and note the console output. If the cause differs, pause and update the artifacts.
 
 ## 2. Connection-manager
 

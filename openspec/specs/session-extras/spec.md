@@ -1,26 +1,26 @@
-# agent-tools-gateway Specification
+# session-extras Specification
 
 ## Purpose
 
-Defines how the agent session service gives the agent access to additional tools: in-process tools registered by the service and remote MCP services reached through the agent's own MCP client, all under one set of approval and credential rules, enabling progressive capability delivery without architectural rework.
+Defines how the agent session service layers additional capabilities onto each conversation's Pi session: in-process tools registered by the service and remote MCP services reached through the agent's own MCP client, all under one set of approval and credential rules, enabling progressive capability delivery without architectural rework. (Formerly the `agent-tools-gateway` capability; there is no gateway process.)
 
 ## Requirements
 
 ### Requirement: Configured tools are available in the agent's session
 
-When the gateway is enabled, the agent session service SHALL read the tool configuration when a conversation starts and make the configured tools available in that conversation's Pi session. In-process tools SHALL be named `gateway__<tool>`; tools of a remote service SHALL be named `mcp__<service>__<tool>` and reached through the session's MCP client. The session's tool allowlist SHALL admit these names. The gateway SHALL NOT start a process of its own. When the gateway is disabled, the session SHALL behave as it did before the gateway existed.
+When session extras are enabled, the agent session service SHALL read the tool configuration when a conversation starts and make the configured tools available in that conversation's Pi session. In-process tools SHALL be named `local__<tool>`; tools of a remote service SHALL be named `mcp__<service>__<tool>` and reached through the session's MCP client. The session's tool allowlist SHALL admit these names. Session extras SHALL NOT start a process of their own. When session extras are disabled, the session SHALL behave as it did before session extras existed.
 
 #### Scenario: Tools appear in a new conversation
-- **WHEN** a conversation starts with the gateway enabled and tools configured
-- **THEN** each configured in-process tool is available as `gateway__<tool>` and each configured service's tools as `mcp__<service>__<tool>`
+- **WHEN** a conversation starts with session extras enabled and tools configured
+- **THEN** each configured in-process tool is available as `local__<tool>` and each configured service's tools as `mcp__<service>__<tool>`
 
-#### Scenario: Gateway disabled
-- **WHEN** the gateway is not enabled
+#### Scenario: Session extras disabled
+- **WHEN** session extras are not enabled
 - **THEN** the agent has only its previous tools
 
 #### Scenario: Invalid configuration
 - **WHEN** the configuration is invalid at conversation start
-- **THEN** no gateway tools or services are added, the problem is reported to the operator, and the conversation and its other tools still work
+- **THEN** no extra tools or services are added, the problem is reported to the operator, and the conversation and its other tools still work
 
 ### Requirement: Tools run where they are registered
 

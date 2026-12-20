@@ -108,7 +108,7 @@ Until the connection manager can route browser sessions by user, only one sessio
 
 ### Requirement: Credentialed tools use the session's own user
 
-The tools gateway SHALL build credentialed remote services for the session's user when the session is created, so they are available from the user's first message.
+The session extras SHALL build credentialed remote services for the session's user when the session is created, so they are available from the user's first message.
 
 #### Scenario: Credentialed service on the first message
 - **WHEN** a user who has stored a service credential sends their first message

@@ -1,16 +1,16 @@
 # Tasks
 
-> Draft. Open questions remain at the end of design.md; groups 5-6 use their draft defaults.
+> Draft. Open questions remain at the end of design.md. No cap, leasing or eviction (family use).
 
 ## 1. Prerequisites
 
 - [ ] 1.1 Apply `surface-browser-tools-availability` first (or fold its per-session status into group 5).
-- [ ] 1.2 Close the remaining Open Questions in design.md (defaults, maximum run time, busy answer wording).
+- [ ] 1.2 Close the remaining Open Questions in design.md (maximum run time, busy answer wording).
 
 ## 2. Session registry
 
 - [ ] 2.1 Make `SessionHost` take its owner at construction and own its `ApprovalBroker`; remove mutable `ownerUserId` and the cross-user `forbidden` reset path.
-- [ ] 2.2 Add `SessionRegistry` (`getOrCreate`, `get`, `dispose`, `disposeAll`) with the implicit `local` user when identity is off, and a session cap. All existing tests pass for identity off.
+- [ ] 2.2 Add `SessionRegistry` (`getOrCreate`, `get`, `dispose`, `disposeAll`) with the implicit `local` user when identity is off. All existing tests pass for identity off.
 
 ## 3. Server scoping
 
@@ -22,16 +22,15 @@
 - [ ] 4.1 Remove the service-start warm-up; create the session on the first message. Keep a start-up log line saying where the pairing code will appear.
 - [ ] 4.2 Adapt the tools gateway: `getUserId` is the host's fixed owner, `approvals` its broker; delete the owner-unknown path; test a credentialed service on a first message.
 
-## 5. Browser attachment (stopgap)
+## 5. Browser tools (no new mechanism)
 
-- [ ] 5.1 Browser lease: attach the browser-control server to one session at a time; release on reset, disposal and after the long idle (this ends that chat).
-- [ ] 5.2 A session without the lease runs without browser tools, the agent is told for that conversation, and the chat page shows a plain notice. Tests with two users, including release on new chat and on idle (fake timers).
+- [ ] 5.1 Verify with two sessions that the second one, whose browser-control server cannot start because the port is taken, runs without browser tools and the agent is told so; the first keeps its tools; after the first session resets or ends a later session can start the server. Rely on `surface-browser-tools-availability` for the user-facing notice; add a test with two users.
 
 ## 6. Exclusive local model
 
 - [ ] 6.1 `InferenceGate`: one holder at a time, first come first served; acquire when a run starts, release when it ends, is stopped or fails (including approval waits). Unit tests.
-- [ ] 6.2 `host.send()` asks the gate; when another user holds it return a distinct busy result; the server maps it to the "local model busy" answer; the chat page shows a plain "try later" message and no run is started. Tests: second user refused, released on end, on stop, on failure; read, stream and reset still work.
-- [ ] 6.3 Expose the holder from the gate internally (no UI) so "who is using it" can be added later.
+- [ ] 6.2 `host.send()` asks the gate with the user's id and display name; when another user holds it return a distinct busy result carrying the holder's display name; the server maps it to the "local model busy" answer. Tests: second user refused, released on end, on stop, on failure; read, stream and reset still work.
+- [ ] 6.3 The chat page shows a plain sentence naming who is using the local model and why only one person can at a time, and starts no run. Page test.
 
 ## 7. Docs and verification
 

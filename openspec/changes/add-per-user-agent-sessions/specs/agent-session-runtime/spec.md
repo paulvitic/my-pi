@@ -26,18 +26,18 @@ The service SHALL host one agent conversation per authenticated user, each held 
 - **THEN** no conversation is created and a 401 is returned
 
 ### Requirement: Browser-control tools come from the browser-control MCP server
-The service SHALL start the repository's browser-control MCP server as a child process for the session that holds the browser tools (one session at a time) and make its tools directly available to that session's agent. The child's diagnostic output, including the extension pairing code, SHALL be passed through to the service's console so the operator can see it. The pairing code SHALL NOT be exposed to the agent or the chat page.
+The service SHALL start the repository's browser-control MCP server as a child process for a session and make its tools directly available to that session's agent. Because the server listens on one fixed port, only one session at a time can have it. The child's diagnostic output, including the extension pairing code, SHALL be passed through to the service's console so the operator can see it. The pairing code SHALL NOT be exposed to the agent or the chat page.
 
 #### Scenario: Tools are available
-- **WHEN** a session holds the browser tools and the browser-control server has connected
+- **WHEN** the browser-control server has started for a session and connected
 - **THEN** the agent can call the browser-control tools
 
 #### Scenario: Operator can pair the extension
-- **WHEN** a session takes the browser tools
+- **WHEN** a session starts the browser-control server
 - **THEN** the browser-control server's pairing code appears in the service's console output, without any further message having been sent
 
 #### Scenario: New conversation restarts the tools
-- **WHEN** the session holding the browser tools starts a new conversation
+- **WHEN** a session that has the browser tools starts a new conversation
 - **THEN** the browser tools start again for it and the new pairing code appears in the console, without any message having been sent
 
 #### Scenario: Browser-control server unavailable
@@ -45,7 +45,7 @@ The service SHALL start the repository's browser-control MCP server as a child p
 - **THEN** the service reports this and the agent's browser tools are unavailable, while plain conversation still works
 
 #### Scenario: Session without the browser tools
-- **WHEN** another session holds the browser tools
+- **WHEN** another session already has the browser tools so the server cannot start
 - **THEN** this session's agent is told the browser tools are unavailable and plain conversation still works
 
 ### Requirement: One run at a time with a normalised event stream
@@ -69,4 +69,4 @@ Each conversation SHALL process one run at a time, and across all conversations 
 
 #### Scenario: Message while another user holds the local model
 - **WHEN** a message arrives while another user's run holds the local model
-- **THEN** it is refused with a distinct "local model busy" indication and no run starts
+- **THEN** it is refused with a distinct "local model busy" indication naming the holder, and no run starts

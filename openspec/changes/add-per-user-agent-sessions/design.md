@@ -51,6 +51,14 @@ The local inference server cannot run sessions in parallel, and the product docu
 
 *Deviation from ADR 007 D8* (shared queue, users wait): refusing is simpler and honest for a household; a queue can be added later. Per-turn release of the model (spike S4) is left for later.
 
+### D6b: The busy answer (decided)
+
+HTTP **409** with `{ "error": "model-busy", "holder": { "displayName": "Alice" }, "message": "Alice is using the local model right now. It can serve one person at a time, so please try again in a moment." }`. The existing "your own run is active" answer stays `409 { "error": "busy" }`; the two are told apart by `error`. The page shows `message` as is.
+
+### D6c: A stuck run is stopped automatically (decided)
+
+A run that exceeds a maximum run time is stopped by the service exactly as if the user had pressed stop: the run is aborted, the model is released, the conversation stays usable, and the user sees "That took too long, so I stopped it." Default 20 minutes (configurable; long enough for slow local model turns with page reads and a few approvals, short enough that nobody is blocked for hours). This applies to every run, so it also unsticks a single user, not only the model gate. The holder's own "stop" remains the normal way out.
+
 ### D7: Identity off is the single-user case
 
 With identity disabled the registry maps to the implicit `local` user. The bearer-token flow is unchanged.
@@ -62,7 +70,7 @@ With identity disabled the registry maps to the implicit `local` user. The beare
 ## Risks / Trade-offs
 
 - **[Risk] Cross-user leakage** (SSE, history, approvals) → host-per-user makes it structural; add explicit multi-user tests for every endpoint, including a user with no session and a decision naming another user's proposal.
-- **[Risk] A stuck run holds the model for everyone** → the hold ends with the run; stop works for the holder; approval waits are time-bounded. A server-side maximum run time is a possible addition.
+- **[Risk] A stuck run holds the model for everyone** → the hold ends with the run; stop works for the holder; approval waits are time-bounded; and a maximum run time stops any run that goes on too long (D6c).
 - **[Risk] Someone keeps the browser tools while away** → accepted for family use; they free up when that person starts a new chat or the service restarts; D11 removes it.
 - **[Trade-off] Refusing instead of queueing** → a busy household sees "try later", with the holder's name so people can ask each other.
 - **[Trade-off] Lazy creation removes the pairing code at service start** → printed when the first message creates the session that starts the browser-control server; the service prints at start where to look.
@@ -79,6 +87,4 @@ Rollback: revert the change; sessions return to a single host. No data migration
 
 ## Open Questions
 
-1. Should a maximum run time release a stuck model hold automatically (a server-side safety), or is "stop" by the holder enough for family use?
-2. Order with `surface-browser-tools-availability`: it should be applied first, then made per session here (assumed).
-3. Exact status code and wording for "local model busy" (draft: 409 with `error: "model-busy"`, `holder` display name, and a plain sentence the page shows).
+None blocking. Decided in exploration: maximum run time (D6c), apply `surface-browser-tools-availability` first, busy answer (D6b). To confirm while applying: the 20-minute default after seeing real run times.

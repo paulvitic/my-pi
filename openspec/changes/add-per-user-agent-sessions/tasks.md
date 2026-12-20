@@ -1,11 +1,10 @@
 # Tasks
 
-> Draft. Open questions remain at the end of design.md. No cap, leasing or eviction (family use).
+> Draft; no open questions block applying. No cap, leasing or eviction (family use).
 
 ## 1. Prerequisites
 
-- [ ] 1.1 Apply `surface-browser-tools-availability` first (or fold its per-session status into group 5).
-- [ ] 1.2 Close the remaining Open Questions in design.md (maximum run time, busy answer wording).
+- [ ] 1.1 Apply `surface-browser-tools-availability` first (decided); this change then makes its status per session.
 
 ## 2. Session registry
 
@@ -29,8 +28,9 @@
 ## 6. Exclusive local model
 
 - [ ] 6.1 `InferenceGate`: one holder at a time, first come first served; acquire when a run starts, release when it ends, is stopped or fails (including approval waits). Unit tests.
-- [ ] 6.2 `host.send()` asks the gate with the user's id and display name; when another user holds it return a distinct busy result carrying the holder's display name; the server maps it to the "local model busy" answer. Tests: second user refused, released on end, on stop, on failure; read, stream and reset still work.
-- [ ] 6.3 The chat page shows a plain sentence naming who is using the local model and why only one person can at a time, and starts no run. Page test.
+- [ ] 6.2 `host.send()` asks the gate with the user's id and display name; when another user holds it return a distinct busy result carrying the holder's display name; the server answers 409 `{ error: "model-busy", holder: { displayName }, message }` (design D6b). Tests: second user refused, released on end, on stop, on failure; read, stream and reset still work.
+- [ ] 6.3 Maximum run time (design D6c): the host aborts a run that exceeds it (default 20 minutes, `MAX_RUN_MS`), releases the gate, emits an error event saying it took too long, and stays usable. Tests with fake timers, including the gate released for another user.
+- [ ] 6.4 The chat page shows a plain sentence naming who is using the local model and why only one person can at a time, and starts no run. Page test.
 
 ## 7. Docs and verification
 

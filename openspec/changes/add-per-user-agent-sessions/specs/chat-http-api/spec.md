@@ -19,7 +19,7 @@ The service SHALL accept a user message as JSON and start a run in the caller's 
 
 #### Scenario: Local model busy
 - **WHEN** a message is sent while another user's run holds the local model
-- **THEN** the service responds with a distinct "local model busy, try later" answer that names the holder by display name, and no run starts
+- **THEN** the service responds with a conflict (409) whose body has `error: "model-busy"`, the holder's display name and a plain sentence for the page, distinct from the answer for the caller's own active run, and no run starts
 
 ### Requirement: Stream events
 The service SHALL provide a server-sent event stream carrying the caller's own normalised run events and approval events, and SHALL deliver each event to every stream that user has connected and to no other user's stream.

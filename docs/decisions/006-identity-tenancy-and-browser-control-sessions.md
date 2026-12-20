@@ -84,7 +84,8 @@ deliverability setup); a self-hosted identity provider (heavy for six users).
   family users; knowledge access is a narrow tool surface (search, ingest).
 
 Whether the graph database separates users by database or by partition depends on the Neo4j
-edition in use and is left to the knowledge-service design.
+edition in use and is left to the knowledge-service design. *Resolved by [ADR 010](/decisions/010-knowledge-store-and-memory.md):
+Neo4j Community has one database, so users are separated by a `userId` partition enforced in the store.*
 
 *ADR 003 re-examination:* its reopen triggers include concurrent clients and per-agent
 isolation. These are now arguably met in spirit, but each user has their own browser, not a

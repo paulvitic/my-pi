@@ -12,6 +12,7 @@
   "scripts": {
     "build": "pnpm -r run build",
     "test": "node --test \"tests/**/*.test.js\" \"tests/**/*.test.ts\"",
+    "test:knowledge": "NEO4J_URL=${NEO4J_URL:-bolt://localhost:7687} node --test tests/knowledge-store.test.ts",
     "test:watch": "node --test --watch \"tests/**/*.test.js\" \"tests/**/*.test.ts\"",
     "start:server": "node services/connection-manager/index.js",
     "start:cli": "node services/connection-manager/cli.js",

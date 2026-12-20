@@ -175,11 +175,14 @@ by database or partition is left to this service's design.
 
 **Responsibilities:**
 - Store and retrieve knowledge graphs
-- Semantic search over knowledge base
+- Full-text search over a user's pages (semantic search is not planned for the first version)
 - Integration with Neo4j for graph queries
 - Expose knowledge tools via MCP
 
-**Status:** 📋 Planned (future change); no design beyond the D6 tenancy principle yet
+**Status:** 🟡 The page store is built (`services/knowledge/`, a library tested against Neo4j): per-user pages, links,
+full-text search, a read-only product scope ([ADR 010](/decisions/010-knowledge-store-and-memory.md)). The MCP endpoint,
+the identity token, session wiring, product seed, memory viewer and maintenance skill are drafted as OpenSpec changes.
+Run the tests with `docker compose -f docker-compose.dev.yml up -d neo4j` and `pnpm test:knowledge`.
 
 **Technology:** Node.js + Neo4j, MCP protocol
 

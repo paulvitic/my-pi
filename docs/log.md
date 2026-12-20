@@ -2,6 +2,10 @@
 
 ## 2026-12-20
 
+* **Update**: Archive-time sync for `define-agent-tools-gateway` (vault_sync gate). [ADR 008](/decisions/008-agent-tools-gateway.md)
+  moved from draft to stable (built, archived; not yet human-verified; real-model run still pending). Its other pages were
+  already updated with the change. Also checked `define-default-agent-foundations`: no vault update needed.
+
 * **Creation**: Added [ADR 008: Agent Tools Gateway](/decisions/008-agent-tools-gateway.md) (draft until the
   `define-agent-tools-gateway` change is archived).
 * **Update**: [Architecture](/architecture.md) gained "2c. Tools Gateway" with the routing flow and a pointer from the

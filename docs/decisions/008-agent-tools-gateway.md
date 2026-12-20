@@ -2,8 +2,8 @@
 type: Reference
 title: "ADR 008: Agent Tools Gateway"
 tags: [my-pi]
-status: draft
-generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T16:52:20Z }
+status: stable
+generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T17:04:26Z }
 sources:
   - id: change-design
     resource: ../../openspec/changes/define-agent-tools-gateway/design.md
@@ -23,9 +23,10 @@ sources:
 
 ## Status
 
-⚠️ **Draft until the `define-agent-tools-gateway` change is archived.** Built behind
-`ENABLE_TOOLS_GATEWAY=true` (off by default); no real integration (Gmail, Calendar, GitHub,
-knowledge vault) uses it yet.
+✅ Built and archived (`define-agent-tools-gateway`, 2026-12-20), behind `ENABLE_TOOLS_GATEWAY=true`
+(off by default). No real integration (Gmail, Calendar, GitHub, knowledge vault) uses it yet, and it
+has been exercised end to end only with a scripted model; a run with a real model is still to be done.
+Not human-verified yet.
 
 ## Context
 

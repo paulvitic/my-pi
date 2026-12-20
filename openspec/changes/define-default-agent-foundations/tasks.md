@@ -21,7 +21,7 @@
 
 ## 4. Integration Verification
 
-- [ ] 4.1 Start the agent session service locally, send a message asking "what can you help me with?", and verify the response reflects the new app-awareness content rather than only browser mechanics. Confirm safety behavior is unchanged (e.g., ask about passwords). Document observation in PR description.
+- [x] 4.1 Start the agent session service locally, send a message asking "what can you help me with?", and verify the response reflects the new app-awareness content rather than only browser mechanics. Confirm safety behavior is unchanged (e.g., ask about passwords). Document observation in PR description.
 
 ## Workflow follow-up
 

@@ -9,7 +9,7 @@ import type { ApprovalBroker } from './approval-broker.ts';
 import { createContextFor } from './context.ts';
 import { createGatewayCore } from './core.ts';
 import type { CredentialStore } from './credential-store.ts';
-import { loadRegistry, RegistryConfigError } from './registry.ts';
+import { findUnreachableServices, httpProbe, loadRegistry, RegistryConfigError } from './registry.ts';
 
 /** Gateway tools are named `gateway__<tool>`; this pattern admits them in the session's allowlist. */
 export const GATEWAY_TOOL_PREFIX = 'gateway__';
@@ -35,6 +35,10 @@ export interface GatewayExtensionOptions {
   readonly approvals?: ApprovalBroker;
   /** Called with the registered tool names (as the agent sees them) when a conversation loads the gateway. */
   readonly onLoaded?: (toolNames: readonly string[]) => void;
+  /** Called with a notice that does not stop anything, such as a standalone backend that cannot be reached right now. */
+  readonly onWarning?: (message: string) => void;
+  /** Replaces the reachability probe (tests). */
+  readonly probe?: (url: string) => Promise<boolean>;
   /** Called when the configuration is unusable; no gateway tool is registered then. */
   readonly onError?: (message: string) => void;
 }
@@ -75,5 +79,13 @@ export function createGatewayExtension(options: GatewayExtensionOptions): (pi: E
       });
     }
     options.onLoaded?.(names);
+    // Diagnostic only: a backend that is down does not stop the gateway; calls to it return an error.
+    if (options.onWarning) {
+      const warn = options.onWarning;
+      void findUnreachableServices(core.registry, options.probe ?? httpProbe).then(
+        (down) => { if (down.length > 0) warn(`Tools gateway: the backend service is not reachable for: ${down.join(', ')}.`); },
+        () => undefined,
+      );
+    }
   };
 }

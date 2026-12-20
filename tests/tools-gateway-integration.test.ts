@@ -181,3 +181,23 @@ test('a conversation ending (reset or shutdown) cancels waiting approvals', asyn
   await host.dispose();
   assert.equal(await again, 'cancelled');
 });
+
+test('gateway: an unreachable standalone backend is reported as a warning but its tool is still registered', async () => {
+  const cfg = writeConfig(`tools:
+  - name: mock_search
+    description: Search
+    inputSchema: { type: object }
+    classification: read-only
+    backend: { type: http-service, url: "http://127.0.0.1:9/mcp" }
+`);
+  const warnings: string[] = [];
+  const registered: string[] = [];
+  let done: () => void = () => {};
+  const warned = new Promise<void>((r) => { done = r; });
+  createGatewayExtension({ configPath: cfg, getUserId: () => null, probe: async () => false, onWarning: (m) => { warnings.push(m); done(); } })(
+    { registerTool: (d) => registered.push(d.name) },
+  );
+  await warned;
+  assert.deepEqual(registered, ['gateway__mock_search']);
+  assert.match(warnings[0]!, /not reachable for: mock_search/);
+});

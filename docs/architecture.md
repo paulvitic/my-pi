@@ -3,7 +3,7 @@ type: Reference
 title: "Architecture Overview"
 tags: [my-pi]
 status: stable
-generated: { by: pi/claude-opus-4-6, at: 2026-12-19T12:44:54Z }
+generated: { by: pi/claude-sonnet-5-5, at: 2026-12-20T16:30:54Z }
 sources:
   - id: identity-service-doc
     resource: /identity-service.md
@@ -119,6 +119,26 @@ direction ([ADR 006](/decisions/006-identity-tenancy-and-browser-control-session
 **Technology:** TypeScript on Node.js (native type stripping), Pi SDK, `node:http`; chat page in
 TypeScript compiled with `tsc` only.
 
+### 2c. Tools Gateway (inside `services/agent-session/`) <a id="tools-gateway"></a>
+
+**Purpose:** Give the agent new capabilities (cloud mail and calendar, GitHub, knowledge vault) one tool at a time,
+without changing how the session is built and without a deployable per capability.
+Decision record: [ADR 008](/decisions/008-agent-tools-gateway.md). Runbook: [Agent Session Service](/agent-session-service.md#tools-gateway).
+
+**How it works:** an inline Pi extension, rebuilt for each conversation, registers every tool listed in
+`tools-gateway.config.yaml` as `gateway__<tool>`. A call is routed by the tool's registration:
+
+```
+Agent -- gateway__<tool> --> Tools Gateway (extension, in the agent-session process)
+                               |  1. resolve the session owner and their credential (PostgreSQL, encrypted)
+                               |  2. mutation-gated? ask the owner in the chat page and wait (approve / reject / timeout)
+                               +--> in-process module  (handler function, no network)
+                               +--> standalone HTTP MCP service  (Streamable HTTP, bearer credential, 30 s timeout)
+```
+
+**Current Status:** ✅ Built, off by default (`ENABLE_TOOLS_GATEWAY=true`). No real integration uses it yet;
+the registry ships empty.
+
 ### 3. Session Management Service (Future)
 
 **Purpose:** Manage user identity and authentication state across services (the
@@ -227,6 +247,9 @@ Connection Manager, so there is no proxy hop.
 6. If accepted the action executes and its outcome is returned; if rejected or expired,
    nothing changes and the agent is told so
 
+Gateway tools that change something follow the same rules but are approved in the chat page by the
+conversation's owner (see [Tools Gateway](#tools-gateway)).
+
 ## Safety Architecture
 
 ### Dual-Layer Safety Controls
@@ -303,6 +326,7 @@ No containerization, orchestration, or queueing technology has been selected.
 - [Database Strategy](/database-strategy.md) - Data persistence decisions
 - [Auth Model](/auth-model.md) - Identity and authentication approach
 - [Browser Control](/browser-control.md) - Detailed POC documentation
+- [ADR 008: Agent Tools Gateway](/decisions/008-agent-tools-gateway.md) - How new tools reach the agent
 - [ADRs](decisions/) - Architecture decision records
 
 ---

@@ -51,9 +51,9 @@
 
 ## 8. Documentation and ADR
 
-- [ ] 8.1 Draft new ADR documenting the gateway architecture decision: in-process Pi extension (and why not a stdio child), hybrid routing, in-process vs standalone criteria, chat-page approval, credential storage approach. Relate it to ADR 003. Follow existing ADR format in `docs/decisions/`. Number it appropriately (next sequential number).
-- [ ] 8.2 Update `docs/architecture.md` to include a section describing the tools gateway layer between agent and external providers. Include diagram showing the routing flow. Reference the new ADR.
-- [ ] 8.3 Create runbook section in `docs/` (or extend existing agent-session runbook) covering: how to register a new tool, how to configure service URLs, how to rotate encryption keys, troubleshooting common errors. Use okf-knowledge skill per project config.
+- [x] 8.1 Draft new ADR documenting the gateway architecture decision: in-process Pi extension (and why not a stdio child), hybrid routing, in-process vs standalone criteria, chat-page approval, credential storage approach. Relate it to ADR 003. Follow existing ADR format in `docs/decisions/`. Number it appropriately (next sequential number).
+- [x] 8.2 Update `docs/architecture.md` to include a section describing the tools gateway layer between agent and external providers. Include diagram showing the routing flow. Reference the new ADR.
+- [x] 8.3 Create runbook section in `docs/` (or extend existing agent-session runbook) covering: how to register a new tool, how to configure service URLs, how to rotate encryption keys, troubleshooting common errors. Use okf-knowledge skill per project config.
 
 ## 9. End-to-End Validation with Mock Backend
 

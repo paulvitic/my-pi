@@ -236,6 +236,7 @@ export async function startService(config: ServiceConfig, deps: StartDeps = {}):
         ...(credentials ? { credentials } : {}),
         approvals,
         onLoaded: (names) => log(names.length > 0 ? `Tools gateway: ${names.length} tool(s) available: ${names.join(', ')}` : 'Tools gateway: enabled, no tools are configured.'),
+        onWarning: (message) => log(`Warning: ${message}`),
         onError: (message) => log(`Warning: ${message}. The gateway tools are not available in this conversation.`),
       })
     : undefined;

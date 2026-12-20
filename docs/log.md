@@ -1,5 +1,14 @@
 # Vault Update Log
 
+## 2026-12-20
+
+* **Creation**: Added [ADR 008: Agent Tools Gateway](/decisions/008-agent-tools-gateway.md) (draft until the
+  `define-agent-tools-gateway` change is archived).
+* **Update**: [Architecture](/architecture.md) gained "2c. Tools Gateway" with the routing flow and a pointer from the
+  approval flow. [Agent Session Service](/agent-session-service.md) gained a "Tools gateway" runbook (register a tool,
+  service URLs, approvals, credentials, key rotation, troubleshooting) and three environment variables.
+  [Index](/index.md) lists the ADR.
+
 ## 2026-12-19
 
 * **Update**: Archive-time sync for `wire-identity-startup-in-agent-session` (vault_sync gate).

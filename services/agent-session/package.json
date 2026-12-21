@@ -17,6 +17,7 @@
     "@earendil-works/pi-coding-agent": "1.10.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@my-pi/identity": "workspace:*",
+    "@my-pi/service-token": "workspace:*",
     "@simplewebauthn/server": "^13.3.3",
     "pg": "^8.13.0",
     "yaml": "^2.9.0"

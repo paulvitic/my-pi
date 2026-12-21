@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
 import {
-  CREDENTIAL_TYPES, type ApprovalMetadata, type CredentialType, type ServiceRegistration, type ToolClassification, type ToolRegistration,
+  CREDENTIAL_TYPES, type ApprovalMetadata, type CredentialType, type IdentityTokenSettings, type ServiceRegistration, type ToolClassification, type ToolRegistration,
 } from './types.ts';
 
 /** In-process tools, by name. */
@@ -11,6 +11,8 @@ export type ToolRegistry = ReadonlyMap<string, ToolRegistration>;
 export interface SessionExtrasConfig {
   readonly tools: ToolRegistry;
   readonly services: readonly ServiceRegistration[];
+  /** Services whose `urlEnv` setting is not set: not configured here, so left out without a warning. */
+  readonly notConfigured: readonly string[];
 }
 
 /** The configuration is wrong; the message says which tool or service and what to fix. */
@@ -29,13 +31,15 @@ const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !
 
 function parseApprovalObject(label: string, raw: unknown): ApprovalMetadata {
   if (!isObj(raw)) throw new RegistryConfigError(`${label}: "approval" must be a mapping`);
-  const { description, hint, timeoutMs } = raw;
+  const { description, hint, details, timeoutMs } = raw;
   if (description !== undefined && (typeof description !== 'string' || description.trim() === '')) throw new RegistryConfigError(`${label}: approval "description" must be a non-empty string`);
   if (hint !== undefined && typeof hint !== 'string') throw new RegistryConfigError(`${label}: approval "hint" must be a string`);
+  if (details !== undefined && (typeof details !== 'string' || details.trim() === '')) throw new RegistryConfigError(`${label}: approval "details" must be a non-empty string`);
   if (timeoutMs !== undefined && (typeof timeoutMs !== 'number' || !(timeoutMs > 0))) throw new RegistryConfigError(`${label}: approval "timeoutMs" must be a positive number`);
   return {
     ...(description !== undefined ? { description: description as string } : {}),
     ...(hint !== undefined ? { hint: hint as string } : {}),
+    ...(details !== undefined ? { details: details as string } : {}),
     ...(timeoutMs !== undefined ? { timeoutMs: timeoutMs as number } : {}),
   };
 }
@@ -83,14 +87,31 @@ function parseTool(raw: unknown, index: number, baseDir: string): ToolRegistrati
   };
 }
 
-function parseService(raw: unknown, index: number): ServiceRegistration {
+const ENV_NAME = /^[A-Z][A-Z0-9_]*$/;
+
+function parseIdentityToken(label: string, raw: unknown): IdentityTokenSettings | undefined {
+  if (raw === undefined) return undefined;
+  if (!isObj(raw)) throw new RegistryConfigError(`${label}: "identityToken" must be a mapping with "audience" and "secretEnv"`);
+  const { audience, secretEnv, ttlMs } = raw;
+  if (typeof audience !== 'string' || audience.trim() === '') throw new RegistryConfigError(`${label}: identityToken "audience" is required`);
+  if (typeof secretEnv !== 'string' || !ENV_NAME.test(secretEnv)) throw new RegistryConfigError(`${label}: identityToken "secretEnv" must be the NAME of an environment variable (the secret itself never goes in this file)`);
+  if (ttlMs !== undefined && (typeof ttlMs !== 'number' || !(ttlMs > 0))) throw new RegistryConfigError(`${label}: identityToken "ttlMs" must be a positive number`);
+  return { audience, secretEnv, ...(ttlMs !== undefined ? { ttlMs } : {}) };
+}
+
+/** `undefined`: the service names an environment variable for its URL and that variable is not set. */
+function parseService(raw: unknown, index: number, env: Readonly<Record<string, string | undefined>>): ServiceRegistration | { notConfigured: string } {
   if (!isObj(raw)) throw new RegistryConfigError(`services[${index}]: must be a mapping`);
   const name = raw['name'];
   if (typeof name !== 'string' || !NAME_PATTERN.test(name)) {
     throw new RegistryConfigError(`services[${index}]: "name" must be lower_snake_case (got ${JSON.stringify(name)})`);
   }
   const label = `service "${name}"`;
-  const url = raw['url'];
+  const urlEnv = raw['urlEnv'];
+  if (urlEnv !== undefined && raw['url'] !== undefined) throw new RegistryConfigError(`${label}: give either "url" or "urlEnv", not both`);
+  if (urlEnv !== undefined && (typeof urlEnv !== 'string' || !ENV_NAME.test(urlEnv))) throw new RegistryConfigError(`${label}: "urlEnv" must be the NAME of an environment variable`);
+  if (typeof urlEnv === 'string' && (env[urlEnv] === undefined || env[urlEnv] === '')) return { notConfigured: name };
+  const url = typeof urlEnv === 'string' ? env[urlEnv] : raw['url'];
   let parsed: URL | undefined;
   try {
     parsed = typeof url === 'string' ? new URL(url) : undefined;
@@ -112,18 +133,21 @@ function parseService(raw: unknown, index: number): ServiceRegistration {
     approvals[tool] = parseApprovalObject(`${label} tool "${tool}"`, value);
   }
   const credentialType = parseCredentialType(label, raw['credentialType']);
+  const identityToken = parseIdentityToken(label, raw['identityToken']);
+  if (credentialType !== undefined && identityToken !== undefined) throw new RegistryConfigError(`${label}: use either "credentialType" or "identityToken", not both`);
   return {
     name,
     url: parsed.toString(),
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     ...(credentialType !== undefined ? { credentialType } : {}),
+    ...(identityToken !== undefined ? { identityToken } : {}),
     readOnlyTools: readOnly as string[],
     approvals,
   };
 }
 
 /** Validates parsed YAML. `baseDir` resolves handler paths. Both lists are optional. */
-export function buildSessionExtrasConfig(doc: unknown, baseDir: string): SessionExtrasConfig {
+export function buildSessionExtrasConfig(doc: unknown, baseDir: string, env: Readonly<Record<string, string | undefined>> = process.env): SessionExtrasConfig {
   if (!isObj(doc)) throw new RegistryConfigError('config must be a mapping with "tools" and/or "services" lists');
   const toolsRaw = doc['tools'] ?? [];
   const servicesRaw = doc['services'] ?? [];
@@ -136,12 +160,17 @@ export function buildSessionExtrasConfig(doc: unknown, baseDir: string): Session
     tools.set(tool.name, tool);
   });
   const services: ServiceRegistration[] = [];
+  const notConfigured: string[] = [];
   servicesRaw.forEach((raw, i) => {
-    const service = parseService(raw, i);
+    const service = parseService(raw, i, env);
+    if ('notConfigured' in service) {
+      notConfigured.push(service.notConfigured);
+      return;
+    }
     if (services.some((s) => s.name === service.name)) throw new RegistryConfigError(`service "${service.name}" is registered twice`);
     services.push(service);
   });
-  return { tools, services };
+  return { tools, services, notConfigured };
 }
 
 /** The in-process tools of a parsed config (convenience for tests and small callers). */
@@ -150,7 +179,7 @@ export function buildRegistry(doc: unknown, baseDir: string): ToolRegistry {
 }
 
 /** Reads and validates a config file. Throws RegistryConfigError on any problem. */
-export function loadSessionExtrasConfig(configPath: string): SessionExtrasConfig {
+export function loadSessionExtrasConfig(configPath: string, env: Readonly<Record<string, string | undefined>> = process.env): SessionExtrasConfig {
   let text: string;
   try {
     text = readFileSync(configPath, 'utf8');
@@ -163,7 +192,7 @@ export function loadSessionExtrasConfig(configPath: string): SessionExtrasConfig
   } catch (err) {
     throw new RegistryConfigError(`session-extras config ${configPath} is not valid YAML: ${(err as Error).message}`);
   }
-  return buildSessionExtrasConfig(doc, dirname(resolve(configPath)));
+  return buildSessionExtrasConfig(doc, dirname(resolve(configPath)), env);
 }
 
 /**

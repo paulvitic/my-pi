@@ -14,7 +14,7 @@ export type ChatEvent =
   | { readonly type: 'run-end'; readonly aborted: boolean }
   | { readonly type: 'error'; readonly message: string }
   | { readonly type: 'tools-status'; readonly available: boolean; readonly message?: string }
-  | { readonly type: 'approval-request'; readonly id: string; readonly tool: string; readonly description: string; readonly hint?: string; readonly timeoutMs: number }
+  | { readonly type: 'approval-request'; readonly id: string; readonly tool: string; readonly description: string; readonly hint?: string; readonly details?: string; readonly timeoutMs: number }
   | { readonly type: 'approval-resolved'; readonly id: string; readonly outcome: 'approved' | 'rejected' | 'timeout' | 'cancelled' };
 
 /** Things the page itself does. */
@@ -44,6 +44,8 @@ export interface ProposalCard {
   readonly tool: string;
   readonly description: string;
   readonly hint?: string;
+  /** Longer text to read before deciding, shown in a scrollable block. */
+  readonly details?: string;
 }
 
 export interface ChatState {
@@ -137,7 +139,7 @@ export function reduce(state: ChatState, action: ChatEvent | ClientAction): Chat
       if (state.proposals.some((p) => p.id === action.id)) return state;
       return {
         ...state,
-        proposals: [...state.proposals, { id: action.id, tool: action.tool, description: action.description, ...(action.hint !== undefined ? { hint: action.hint } : {}) }],
+        proposals: [...state.proposals, { id: action.id, tool: action.tool, description: action.description, ...(action.hint !== undefined ? { hint: action.hint } : {}), ...(action.details !== undefined ? { details: action.details } : {}) }],
       };
 
     case 'approval-resolved':

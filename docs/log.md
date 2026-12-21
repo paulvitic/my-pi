@@ -1,5 +1,11 @@
 # Vault Update Log
 
+## 2026-12-23
+
+* **Update**: For `connect-knowledge-to-sessions`. [Agent Session Service](/agent-session-service.md) documents `KNOWLEDGE_URL`,
+  `KNOWLEDGE_TOKEN_SECRET`, the `identityToken`, `urlEnv` and `details` options and a memory runbook; [ADR 010](/decisions/010-knowledge-store-and-memory.md)
+  records the wiring and the approval-card rule as built; [Architecture](/architecture.md) section 4 updated.
+
 ## 2026-12-22
 
 * **Update**: For `add-knowledge-mcp-endpoint`. [ADR 010](/decisions/010-knowledge-store-and-memory.md) now records the standalone Knowledge MCP

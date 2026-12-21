@@ -7,16 +7,16 @@
 ## Decisions
 
 ### D1: New service option `identityToken` beside `credentialType`
-In `session-extras.config.yaml`: `identityToken: { audience: knowledge, ttlMs: 28800000 }`. Mutually exclusive with `credentialType`. The secret comes from the service environment (`KNOWLEDGE_TOKEN_SECRET`), never the YAML. Built where the credential header is built today, so the existing "owner unknown → service left out" path applies unchanged.
+In `session-extras.config.yaml`: `identityToken: { audience: knowledge, secretEnv: KNOWLEDGE_TOKEN_SECRET, ttlMs: 28800000 }`; the entry also uses `urlEnv: KNOWLEDGE_URL`, so the service is simply not configured (no warning) until that variable is set. Mutually exclusive with `credentialType`. The secret comes from the environment variable named in `secretEnv`, never the YAML. Built where the credential header is built today, so the existing "owner unknown → service left out" path applies unchanged.
 
 ### D2: Gating by the existing rule
 Remote tools are mutation-gated unless listed in `readOnlyTools`. The entry lists only `kb_read`, `kb_search`, `kb_list`, so writes, deprecations and deletes are gated by default (fail closed): a tool added to the service later is gated until someone marks it read-only.
 
 ### D3: What the card shows
-The existing approval proposal carries a description and a hint. For `kb_write` the description names the path and the card must show the whole text being saved. If the current card cannot show multi-line content, extending it is part of this change (task 2.3); the text shown comes from the tool arguments, not from anything the model writes separately, so the user sees exactly what is stored.
+The existing approval proposal carries a description and a hint. For `kb_write` the description names the path and the card must show the whole text being saved. The current card could not show multi-line content, so approvals gain an optional `details` text (a template like `description`, filled in full and capped at 80,000 characters) shown in a scrollable block; the text shown comes from the tool arguments, not from anything the model writes separately, so the user sees exactly what is stored.
 
 ### D4: Expiry
-A 401 from the service is mapped to a tool result telling the agent memory needs a new chat. The message is generic enough not to leak token details.
+A failed result from a service configured for identity tokens that looks like a rejected token (Pi words a 401 as "MCP server requires authentication") is rewritten by a `tool_result` handler into a plain result telling the agent memory needs a new chat. The message does not leak token details. Verified with a real expiry in the end-to-end test (the service's clock jumps past the token's lifetime after the tools were listed).
 
 ### D5: Verification without a model
 The end-to-end test uses the scripted model used by earlier session-extras tests against the real knowledge service (or a stand-in on the same wire): save requires the card, reject stores nothing, read needs no card, two users are isolated.

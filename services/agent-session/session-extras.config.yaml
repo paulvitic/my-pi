@@ -18,10 +18,17 @@
 #   name             unique, lower_snake_case
 #   url              http(s) endpoint of the MCP server
 #   timeoutMs        request timeout (default 30000)
+#   urlEnv           alternative to `url`: the NAME of an environment variable holding the URL. When that
+#                    variable is not set the service is simply not configured (no warning).
 #   credentialType   optional: the owner's credential is sent as `Authorization: Bearer ...`.
 #                    The owner must be known when the conversation starts, else the service is left out.
+#   identityToken    optional, instead of credentialType: tell the service WHO the owner is with a signed,
+#                    short-lived token sent as `Authorization: Bearer ...`:
+#                    { audience: <service>, secretEnv: <NAME of the env var holding the secret>, ttlMs: 28800000 }
+#                    The owner must be known and the secret set (at least 32 bytes), else the service is left out.
 #   readOnlyTools    tools that need no approval. EVERY OTHER tool of the service asks first.
 #   approvals        optional per-tool wording: { create_branch: { description: "Create {branch}" } }
+#                    `details` is longer text shown in full on the card, with {param} filled in (not shortened).
 #
 # Examples:
 #   tools:
@@ -36,4 +43,21 @@
 #       credentialType: github_pat
 #       readOnlyTools: [search_code]
 tools: []
-services: []
+services:
+  # The user's memory (openspec: connect-knowledge-to-sessions). Only present when KNOWLEDGE_URL is set.
+  # Reading is free; every other tool changes memory and asks the owner first, with the full text on the card.
+  - name: knowledge
+    urlEnv: KNOWLEDGE_URL
+    identityToken: { audience: knowledge, secretEnv: KNOWLEDGE_TOKEN_SECRET }
+    readOnlyTools: [kb_read, kb_search, kb_list]
+    approvals:
+      kb_write:
+        description: "Save the page {path}: {title}"
+        details: "Path: {path}\nTitle: {title}\nType: {type}\n\n{body}"
+        hint: "This will be stored in your memory and can be changed or deleted later."
+      kb_deprecate:
+        description: "Mark the page {path} as deprecated"
+        hint: "It stays in your memory but is hidden from searches. Saving the page again restores it."
+      kb_delete:
+        description: "Delete the page {path}"
+        hint: "This permanently removes the page. It cannot be restored."

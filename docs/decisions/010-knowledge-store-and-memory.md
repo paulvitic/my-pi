@@ -20,15 +20,22 @@ sources:
   - id: mcp-tests
     resource: ../../tests/knowledge-mcp.test.ts
     title: MCP and token tests, including isolation through the wire
+  - id: wiring-change
+    resource: ../../openspec/changes/connect-knowledge-to-sessions/design.md
+    title: connect-knowledge-to-sessions design (D1-D5)
+  - id: wiring-tests
+    resource: ../../tests/session-extras-knowledge-e2e.test.ts
+    title: End to end with a scripted model, real knowledge service and two real users
 ---
 
 # ADR 010: Knowledge Store and User Memory
 
 ## Status
 
-🟡 Partially built. The **page store** and the **MCP endpoint with token authentication** exist in `services/knowledge/`
-and `packages/service-token`, tested against a real Neo4j. The session wiring, the product seed, the memory viewer,
-lint and the maintenance skill are drafted as OpenSpec changes but not built.
+🟡 Partially built. The **page store**, the **MCP endpoint with token authentication** and the **session wiring with
+approval cards** exist (`services/knowledge/`, `packages/service-token`, session extras), tested against a real Neo4j and
+Postgres. The product seed, the memory viewer, lint, the agent guidance and the maintenance skill are drafted as OpenSpec
+changes but not built.
 
 ## Context
 
@@ -68,8 +75,19 @@ mapping idea.
 8. **Provenance is set by the service.** A page written through the tools has author `agent` by default, cannot claim a
    `human:` author and has no `verified` field, so tool-written pages are never marked as confirmed by a person.
 
-Decided in the drafted follow-up changes, not built yet: every change to memory needs an approval card in the chat
-page; the agent never records on its own; maintenance runs as a user-invoked Pi skill.
+9. **Agent sessions reach memory through session extras** (built). A service entry can use `identityToken` instead of a
+   stored credential: when a user's conversation is built, a token naming that user is minted and sent as the bearer
+   header; the secret comes from an environment variable named in the config, never from the file. The `knowledge` entry
+   is active only when `KNOWLEDGE_URL` is set, and is left out (with a console warning) when no user is signed in or the
+   secret is missing. A token that expires during a conversation is reported to the agent as "start a new chat".
+10. **Reads are free; every change shows a card.** `kb_read`, `kb_search` and `kb_list` are read-only; `kb_write`,
+    `kb_deprecate` and `kb_delete` are gated by default, because remote tools are gated unless listed read-only. The card
+    for a save shows the page path and the full text (a scrollable block fed from the tool's own arguments, not from
+    anything the model writes separately), so the owner approves exactly what is stored. This is the hard control behind
+    "the agent never records on its own".
+
+Decided in the drafted follow-up changes, not built yet: the agent's instructions say to save only on request; the
+shared product seed; a read-only memory viewer; maintenance runs as a user-invoked Pi skill.
 
 ## Consequences
 

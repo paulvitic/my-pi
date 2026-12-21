@@ -66,6 +66,8 @@ Environment variables, all optional:
 | `AGENT_SESSION_PI_DIR` | Pi's agent directory | Read only, for model definitions and the default model |
 | `ENABLE_SESSION_EXTRAS` | off | `true` registers the [session extras](#session-extras) tools in every conversation (old name `ENABLE_TOOLS_GATEWAY` still works, with a warning, for one release) |
 | `SESSION_EXTRAS_CONFIG` | `session-extras.config.yaml` next to the service | The session-extras registry (old name `TOOLS_GATEWAY_CONFIG` and file `tools-gateway.config.yaml` still work, with a warning, for one release) |
+| `KNOWLEDGE_URL` | unset | URL of the [Knowledge MCP service](/architecture.md#knowledge-mcp-service) (for example `http://127.0.0.1:8790/mcp`). Unset means no memory tools, with no warning. Needs `ENABLE_SESSION_EXTRAS=true` and identity on |
+| `KNOWLEDGE_TOKEN_SECRET` | unset | At least 32 bytes, the same value the knowledge service is started with. The service signs who the conversation's owner is with it. Without it memory is left out and the console says so |
 | `CREDENTIAL_ENCRYPTION_KEY` | unset | 32-byte key (base64 or hex) for stored per-user tool credentials; needs identity on |
 | `MAX_RUN_MS` | 1200000 (20 minutes) | A run longer than this is stopped, as if the user pressed stop, and the model is released |
 
@@ -144,6 +146,28 @@ tools still work.
 if the conversation's owner approves. Remote tools are gated unless listed in `readOnlyTools`. Optional wording:
 `approval: { description: "Create branch {branch}", hint: "...", timeoutMs: 300000 }` on a tool, or `approvals:` per tool name
 on a service. Rejection or no decision in 5 minutes means the tool does not run.
+
+**Longer approval text.** `details:` on an approval is a template like `description`, shown in full in a scrollable block on the
+card (values are not shortened). The memory entry uses it so the owner reads the whole page before approving a save.
+
+**Telling a service who the owner is.** Instead of `credentialType:`, a service can use
+`identityToken: { audience: knowledge, secretEnv: KNOWLEDGE_TOKEN_SECRET }`: when the conversation's session is built the
+service mints a short-lived signed token (default 8 hours, `ttlMs:` to change) naming the owner, sent as
+`Authorization: Bearer ...`. The secret is read from the environment variable named in `secretEnv`, never from the file.
+A service can name its URL with `urlEnv:` (an environment variable); when that is unset the service is not configured. If the
+owner is unknown or the secret is missing or short, the service is left out and the console says why. If the token
+expires during a long conversation, the agent is told to ask the user to start a new chat.
+
+**Memory.** The shipped config has a `knowledge` entry that is active when `KNOWLEDGE_URL` is set. `kb_read`, `kb_search` and
+`kb_list` run freely; `kb_write`, `kb_deprecate` and `kb_delete` always show a card with the page path and the full text
+(or the permanent-delete warning) and change nothing unless the owner approves. To try it:
+
+```
+docker compose -f docker-compose.dev.yml up -d neo4j postgres
+export KNOWLEDGE_TOKEN_SECRET=$(openssl rand -base64 48)
+pnpm start:knowledge                                   # port 8790, loopback only
+KNOWLEDGE_URL=http://127.0.0.1:8790/mcp ENABLE_SESSION_EXTRAS=true IDENTITY_ENABLED=true pnpm start:agent
+```
 
 **Credentials.** Needs `IDENTITY_ENABLED=true` and `CREDENTIAL_ENCRYPTION_KEY` (`openssl rand -base64 32`); table
 `user_credentials` comes from `pnpm migrate:identity`. An in-process tool with `credentialType:` receives the owner's

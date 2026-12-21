@@ -41,5 +41,6 @@ button[hidden] { display: none; }
 .proposal { border: 2px solid var(--border, #888); border-radius: 8px; padding: 0.75rem; background: var(--notice); }
 .proposal .proposal-title { font-weight: 600; margin: 0 0 0.25rem; }
 .proposal .proposal-hint { margin: 0 0 0.5rem; opacity: 0.85; }
+.proposal-details { margin: 0 0 0.5rem; padding: 0.5rem; max-height: 14rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 0.9rem; border: 1px solid var(--border, #888); border-radius: 6px; background: var(--bg, #fff); }
 .proposal .proposal-actions { display: flex; gap: 0.5rem; }
 .tools { background: var(--notice); }

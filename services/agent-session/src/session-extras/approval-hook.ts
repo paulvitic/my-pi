@@ -40,6 +40,21 @@ export function renderApprovalDescription(label: string, approval: ApprovalMetad
   return summary === '' ? `Run ${label}` : `Run ${label} (${summary})`;
 }
 
+/** Longest `details` text sent to the page (the knowledge store caps a page at 64 KB, with room for the rest). */
+export const MAX_DETAILS_CHARS = 80_000;
+
+/**
+ * The longer text of an approval card, from the `details` template with the call's arguments filled in
+ * in full (not shortened: the owner approves exactly this). Absent when the tool declares none.
+ */
+export function renderApprovalDetails(approval: ApprovalMetadata | undefined, args: Record<string, unknown>): string | undefined {
+  const template = approval?.details;
+  if (template === undefined) return undefined;
+  const full = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v) ?? String(v));
+  const text = template.replace(/\{(\w+)\}/g, (m, key: string) => (key in args ? full(args[key]) : m));
+  return text.length > MAX_DETAILS_CHARS ? `${text.slice(0, MAX_DETAILS_CHARS)}…` : text;
+}
+
 export function createApprovalHook(options: { readonly gate: GateLookup; readonly approvals?: ApprovalBroker }):
   (event: ToolCallEventLike, ctx?: { readonly signal?: AbortSignal | undefined }) => Promise<BlockResult | undefined> {
   return async (event, ctx) => {
@@ -48,10 +63,12 @@ export function createApprovalHook(options: { readonly gate: GateLookup; readonl
     if (!options.approvals) {
       return { block: true, reason: `${gate.label} changes something and needs the user's approval, but approvals are not available, so it was not run.` };
     }
+    const details = renderApprovalDetails(gate.approval, event.input ?? {});
     const outcome = await options.approvals.request({
       tool: gate.label,
       description: renderApprovalDescription(gate.label, gate.approval, event.input ?? {}),
       ...(gate.approval?.hint !== undefined ? { hint: gate.approval.hint } : {}),
+      ...(details !== undefined ? { details } : {}),
       timeoutMs: gate.approval?.timeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS,
     }, ctx?.signal);
     switch (outcome) {

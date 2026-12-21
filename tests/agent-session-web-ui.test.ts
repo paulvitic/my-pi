@@ -286,6 +286,27 @@ test('a session-extras proposal shows as a card; Approve posts the decision; res
   ui.stop();
 });
 
+test('a proposal with details shows the full text in a scrollable block, as text only', async () => {
+  const { svc, ui, doc } = await open();
+  const details = `Path: notes/trip\nTitle: Trip\n\n# Heading\n${'a long line '.repeat(300)}<b>not bold</b> and <script>x</script>`;
+  svc.emit({ type: 'approval-request', id: 'd1', tool: 'knowledge: kb_write', description: 'Save the page notes/trip: Trip', hint: 'Stored in your memory', details, timeoutMs: 1000 });
+  await tick();
+  const card = doc.querySelector('#proposals .proposal')!;
+  const block = card.querySelector('pre.proposal-details');
+  assert.ok(block, 'a details block is shown');
+  assert.equal(block!.textContent, details, 'the whole text, unchanged');
+  assert.equal(card.querySelector('b'), null);
+  assert.equal(card.querySelector('script'), null, 'text only, never HTML');
+  // title, hint, details, then the buttons: the owner reads the text before the decision controls
+  const order = [...card.children].map((c) => c.className);
+  assert.deepEqual(order, ['proposal-title', 'proposal-hint', 'proposal-details', 'proposal-actions']);
+  // a proposal without details has no block
+  svc.emit({ type: 'approval-request', id: 'd2', tool: 't', description: 'Plain', timeoutMs: 1000 });
+  await tick();
+  assert.equal(doc.querySelectorAll('#proposals .proposal')[1]!.querySelector('.proposal-details'), null);
+  ui.stop();
+});
+
 test('Reject posts a reject decision, and a failed post shows a notice and re-enables the buttons', async () => {
   const { svc, ui, q, doc } = await open();
   svc.emit({ type: 'approval-request', id: 'p2', tool: 't', description: 'Do it', timeoutMs: 1000 });

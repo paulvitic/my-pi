@@ -12,7 +12,7 @@ The service SHALL serve MCP over Streamable HTTP at `/mcp` and offer the page to
 
 #### Scenario: Tool inventory
 - **WHEN** an authenticated client lists the tools
-- **THEN** the six page tools are present and no listed tool has a user, scope or query parameter
+- **THEN** the six page tools are present and no listed tool has a user or scope parameter or a parameter for a database query
 
 ### Requirement: Tools map to page operations for the caller only
 
@@ -41,6 +41,18 @@ Every request to `/mcp` SHALL carry a bearer token signed with the shared secret
 #### Scenario: Agent arguments cannot change the user
 - **WHEN** a tool call includes an extra argument naming another user
 - **THEN** the argument is ignored or rejected and the call still acts as the token's user
+
+### Requirement: Pages written through the tools never claim human authorship or verification
+
+A page written with `kb_write` SHALL record its author as supplied (default `agent`) and SHALL be refused if the author names a human (`human:...`). The tool SHALL NOT accept a `verified` field, so such pages are never marked as confirmed by a person.
+
+#### Scenario: Default author
+- **WHEN** an agent writes a page without naming an author
+- **THEN** the page's author is `agent`
+
+#### Scenario: Human author refused
+- **WHEN** a write names `human:paul` as author or includes a `verified` field
+- **THEN** the call is refused and nothing is stored
 
 ### Requirement: Users are isolated through the wire
 

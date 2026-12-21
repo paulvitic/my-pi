@@ -1,5 +1,10 @@
 # Vault Update Log
 
+## 2026-12-22
+
+* **Update**: For `add-knowledge-mcp-endpoint`. [ADR 010](/decisions/010-knowledge-store-and-memory.md) now records the standalone Knowledge MCP
+  service, the signed identity token and the provenance rule as built; [Architecture](/architecture.md) section 4 has the run instructions.
+
 ## 2026-12-21
 
 * **Creation**: Added [ADR 010: Knowledge Store and User Memory](/decisions/010-knowledge-store-and-memory.md) for `add-knowledge-store`.

@@ -1,0 +1,13 @@
+{
+  "name": "@my-pi/service-token",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Short-lived signed tokens that tell an internal service which user a call is for (HS256 JWT)",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "jose": "^6.1.0"
+  }
+}

@@ -124,6 +124,13 @@ export function mount(doc: Document, options: MountOptions): Mounted {
         hint.textContent = p.hint;
         card.appendChild(hint);
       }
+      if (p.details) {
+        const details = doc.createElement('pre');
+        details.className = 'proposal-details';
+        details.tabIndex = 0;
+        details.textContent = p.details;
+        card.appendChild(details);
+      }
       const actions = doc.createElement('div');
       actions.className = 'proposal-actions';
       for (const [label, decision] of [['Approve', 'approve'], ['Reject', 'reject']] as const) {

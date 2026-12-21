@@ -182,12 +182,16 @@ by database or partition is left to this service's design.
 **Status:** 🟡 Built: the page store (per-user pages, links, full-text search, a read-only product scope) and the MCP
 endpoint in `services/knowledge/` ([ADR 010](/decisions/010-knowledge-store-and-memory.md)). The endpoint serves six tools
 (`kb_read`, `kb_search`, `kb_list`, `kb_write`, `kb_deprecate`, `kb_delete`) over Streamable HTTP at `/mcp`; every request
-carries a short-lived signed token (`packages/service-token`) naming the user. Drafted, not built: session wiring and
-approval cards, product seed, memory viewer, lint and the maintenance skill.
+carries a short-lived signed token (`packages/service-token`) naming the user. Agent sessions reach it through
+[session extras](#session-extras): the conversation's session is built with a token for its owner, reading memory is free,
+and every save, deprecate or delete shows an approval card with the full text. Drafted, not built: product seed, memory
+viewer, lint and the maintenance skill.
 
 **Running it:** `docker compose -f docker-compose.dev.yml up -d neo4j`, then
 `KNOWLEDGE_TOKEN_SECRET=<at least 32 bytes> pnpm start:knowledge` (port 8790, loopback only; `KNOWLEDGE_PORT`,
-`KNOWLEDGE_HOST`, `NEO4J_URL/USER/PASSWORD`). Tests: `pnpm test:knowledge`.
+`KNOWLEDGE_HOST`, `NEO4J_URL/USER/PASSWORD`). Tests: `pnpm test:knowledge`. To give agent sessions memory, start the agent
+session service with `KNOWLEDGE_URL` and the same `KNOWLEDGE_TOKEN_SECRET`, `ENABLE_SESSION_EXTRAS=true` and identity on
+([runbook](/agent-session-service.md#session-extras)).
 
 **Technology:** Node.js + Neo4j, MCP protocol
 

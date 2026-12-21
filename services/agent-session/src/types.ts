@@ -55,7 +55,7 @@ export type ServiceEvent =
   /** Whether the browser tools are available in the current conversation (sent when it starts). */
   | { readonly type: 'tools-status'; readonly available: boolean; readonly message?: string }
   /** A session-extras tool is waiting for the user to approve or reject an action (design D5). */
-  | { readonly type: 'approval-request'; readonly id: string; readonly tool: string; readonly description: string; readonly hint?: string; readonly timeoutMs: number }
+  | { readonly type: 'approval-request'; readonly id: string; readonly tool: string; readonly description: string; readonly hint?: string; readonly details?: string; readonly timeoutMs: number }
   | { readonly type: 'approval-resolved'; readonly id: string; readonly outcome: 'approved' | 'rejected' | 'timeout' | 'cancelled' };
 
 /** One line of conversation history as shown to a person: text only. */

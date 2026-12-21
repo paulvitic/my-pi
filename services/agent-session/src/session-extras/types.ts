@@ -19,6 +19,11 @@ export interface ApprovalMetadata {
   readonly description?: string;
   /** A short note shown under the description, for example what cannot be undone. */
   readonly hint?: string;
+  /**
+   * Longer text shown under the description, such as the full content about to be saved. A template like
+   * `description`, but values are not shortened (the whole text is what the owner approves).
+   */
+  readonly details?: string;
   /** How long to wait for a decision before treating it as a rejection. Default 5 minutes. */
   readonly timeoutMs?: number;
 }
@@ -50,6 +55,8 @@ export interface ServiceRegistration {
   readonly timeoutMs?: number;
   /** The owner's credential of this type is sent as a bearer token. */
   readonly credentialType?: CredentialType;
+  /** The owner's identity, as a signed token sent as a bearer token. Not combined with `credentialType`. */
+  readonly identityToken?: IdentityTokenSettings;
   /** Tools that need no approval. Every other tool of the service is mutation-gated. */
   readonly readOnlyTools: readonly string[];
   /** Approval wording and timeout per tool name. */
@@ -57,6 +64,21 @@ export interface ServiceRegistration {
 }
 
 export const DEFAULT_SERVICE_TIMEOUT_MS = 30_000;
+
+/**
+ * The service is told who the conversation's owner is by a signed, short-lived token (instead of a stored
+ * credential). The signing secret is read from the environment variable `secretEnv`, never from the file.
+ */
+export interface IdentityTokenSettings {
+  /** The service the token is addressed to. */
+  readonly audience: string;
+  /** Name of the environment variable holding the signing secret (at least 32 bytes). */
+  readonly secretEnv: string;
+  /** Lifetime of the token; it lasts for the conversation. Default 8 hours. */
+  readonly ttlMs?: number;
+}
+
+export const DEFAULT_IDENTITY_TOKEN_TTL_MS = 8 * 60 * 60_000;
 
 /** Who a tool call is for and what session extras resolved on their behalf. */
 export interface ToolContext {

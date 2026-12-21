@@ -14,6 +14,8 @@ export interface Proposal {
   /** What will happen, in plain words, for the user to read. */
   readonly description: string;
   readonly hint?: string;
+  /** Longer text the owner should read before deciding (for example the content to be saved). */
+  readonly details?: string;
   readonly timeoutMs: number;
   readonly createdAt: string;
 }
@@ -26,6 +28,7 @@ export interface ProposalSpec {
   readonly tool: string;
   readonly description: string;
   readonly hint?: string;
+  readonly details?: string;
   readonly timeoutMs?: number;
 }
 
@@ -56,6 +59,7 @@ export class ApprovalBroker {
       tool: spec.tool,
       description: spec.description,
       ...(spec.hint !== undefined ? { hint: spec.hint } : {}),
+      ...(spec.details !== undefined ? { details: spec.details } : {}),
       timeoutMs: spec.timeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS,
       createdAt: new Date().toISOString(),
     };

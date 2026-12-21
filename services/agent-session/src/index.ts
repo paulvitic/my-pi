@@ -16,6 +16,8 @@
  *   MAX_RUN_MS                a run longer than this is stopped (default 1200000 = 20 minutes)
  *   ENABLE_SESSION_EXTRAS     "true" adds the session extras tools (`local__*`) to the agent (default: off)
  *   SESSION_EXTRAS_CONFIG     session-extras registry file (default: session-extras.config.yaml next to this service)
+ *   KNOWLEDGE_URL             URL of the Knowledge MCP service (for example http://127.0.0.1:8790/mcp); unset = no memory tools
+ *   KNOWLEDGE_TOKEN_SECRET    secret (at least 32 bytes) shared with the knowledge service to sign who the conversation's owner is
  *   CREDENTIAL_ENCRYPTION_KEY 32-byte key (base64 or hex) for stored per-user tool credentials; needs identity
  *   IDENTITY_ORIGIN           Origin WebAuthn verifies against (default http://localhost:<port>; override for non-loopback)
  */
@@ -176,6 +178,8 @@ export interface StartDeps {
   readonly toolsTimeoutMs?: number;
   /** Called with human-readable startup lines. */
   readonly log?: (line: string) => void;
+  /** Environment for signing secrets and service URLs named in the session extras config (default: the process environment). */
+  readonly env?: Readonly<Record<string, string | undefined>>;
 }
 
 export interface RunningService {
@@ -299,6 +303,7 @@ export async function startService(config: ServiceConfig, deps: StartDeps = {}):
     ? (ctx: SessionContext) =>
         createSessionExtras({
           configPath: extrasConfig.path,
+          ...(deps.env ? { env: deps.env } : {}),
           // The conversation's own owner and approval channel: each user's session is built for them.
           getUserId: () => ctx.userId,
           approvals: ctx.approvals,

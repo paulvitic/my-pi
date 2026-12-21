@@ -31,7 +31,7 @@ export function canonicalToolName(name: string): string {
 
 /** The service event for a proposal waiting for the user's decision. */
 export function approvalRequestEvent(p: Proposal): ServiceEvent {
-  return { type: 'approval-request', id: p.id, tool: p.tool, description: p.description, ...(p.hint !== undefined ? { hint: p.hint } : {}), timeoutMs: p.timeoutMs };
+  return { type: 'approval-request', id: p.id, tool: p.tool, description: p.description, ...(p.hint !== undefined ? { hint: p.hint } : {}), ...(p.details !== undefined ? { details: p.details } : {}), timeoutMs: p.timeoutMs };
 }
 
 export function approvalServiceEvent(e: ApprovalEvent): ServiceEvent {

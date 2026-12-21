@@ -70,6 +70,9 @@ importers:
       '@my-pi/identity':
         specifier: workspace:*
         version: link:../../packages/identity
+      '@my-pi/service-token':
+        specifier: workspace:*
+        version: link:../../packages/service-token
       '@simplewebauthn/server':
         specifier: ^13.3.3
         version: 13.3.3

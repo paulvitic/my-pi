@@ -139,7 +139,7 @@ describe('knowledge tools through the wire (Neo4j)', { skip }, () => {
   after(async () => {
     await server.close();
     const s = driver.session();
-    await s.run(`MATCH (p:Page) WHERE p.userId STARTS WITH 'test-' OR p.path STARTS WITH 'tst-' DETACH DELETE p`);
+    await s.run('MATCH (p:Page) WHERE p.path STARTS WITH $prefix DETACH DELETE p', { prefix });
     await s.close();
     await driver.close();
   });

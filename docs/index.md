@@ -35,7 +35,7 @@ Only the Connection Manager and Browser Extension exist today. Concepts marked
 - [ADR 006: Identity, Tenancy, Sessions and Extension Pairing](/decisions/006-identity-tenancy-and-browser-control-sessions.md) — passkeys + one-time invites; per-user tenancy rule; always-on connection manager with browser-control sessions
 - [ADR 007: Inference Routing, Provider Keys and Privacy Tiers](/decisions/007-inference-routing-provider-keys-and-privacy.md) — per-user provider setting, shared local queue, key-handling rules and privacy disclosure
 - [ADR 008: Agent Tools Gateway](/decisions/008-agent-tools-gateway.md) — superseded by ADR 009 (rename only)
-- [ADR 010: Knowledge Store and User Memory](/decisions/010-knowledge-store-and-memory.md) — OKF pages as Neo4j nodes, per-user partition, read-only product scope, full-text search; MCP, token and skills decided in drafts
+- [ADR 010: Knowledge Store and User Memory](/decisions/010-knowledge-store-and-memory.md) — OKF pages as Neo4j nodes, per-user partition, read-only product scope, full-text search, MCP endpoint with signed identity token; session wiring and skills in drafts
 - [ADR 009: Session Extras](/decisions/009-session-extras.md) — no separate gateway: in-process tools, Pi's own MCP client for remote services, one approval hook, encrypted per-user credentials
 
 ## Vault conventions

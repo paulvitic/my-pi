@@ -14,15 +14,21 @@ sources:
   - id: store-tests
     resource: ../../tests/knowledge-store.test.ts
     title: Store tests, including two-user isolation
+  - id: mcp-change
+    resource: ../../openspec/changes/add-knowledge-mcp-endpoint/design.md
+    title: add-knowledge-mcp-endpoint design (D1-D7)
+  - id: mcp-tests
+    resource: ../../tests/knowledge-mcp.test.ts
+    title: MCP and token tests, including isolation through the wire
 ---
 
 # ADR 010: Knowledge Store and User Memory
 
 ## Status
 
-🟡 Partially built. The **page store** (a library with tests against a real Neo4j) exists in `services/knowledge/`.
-The MCP endpoint, the identity token, the session wiring, the product seed, the memory viewer and the maintenance
-skill are drafted as OpenSpec changes but not built.
+🟡 Partially built. The **page store** and the **MCP endpoint with token authentication** exist in `services/knowledge/`
+and `packages/service-token`, tested against a real Neo4j. The session wiring, the product seed, the memory viewer,
+lint and the maintenance skill are drafted as OpenSpec changes but not built.
 
 ## Context
 
@@ -51,10 +57,19 @@ mapping idea.
 5. **Unresolved links are kept.** A page keeps its link targets; a link to a missing page resolves when that page is
    created, and returns to unresolved when it is deleted.
 
-Decided in the drafted follow-up changes, not built yet: the store is exposed as a standalone Knowledge MCP service so
-that only that service holds Neo4j credentials; the caller is identified by a short-lived HS256 token signed with a
-secret shared with agent-session; every change to memory needs an approval card in the chat page; the agent never
-records on its own; maintenance runs as a user-invoked Pi skill.
+6. **The store is a standalone Knowledge MCP service** (built), so only that service holds Neo4j credentials. It serves
+   six tools over stateless Streamable HTTP at `/mcp`; no tool takes a user, a scope or a database query, and input
+   schemas are strict so a stray `userId` argument is rejected.
+7. **The caller is identified by a signed token** (built). Agent-session and the service share `KNOWLEDGE_TOKEN_SECRET`
+   (at least 32 bytes); the session service mints a short-lived HS256 JWT (`sub` = user, `aud` = `knowledge`, default
+   lifetime 8 hours, 30 s clock skew allowed) and the service takes the user only from it. The algorithm is pinned and
+   the helper is `packages/service-token`. The service listens on loopback by default and refuses to start without a
+   valid secret. Rejected alternative: per-user keys in `user_credentials`, which would couple the service to Postgres.
+8. **Provenance is set by the service.** A page written through the tools has author `agent` by default, cannot claim a
+   `human:` author and has no `verified` field, so tool-written pages are never marked as confirmed by a person.
+
+Decided in the drafted follow-up changes, not built yet: every change to memory needs an approval card in the chat
+page; the agent never records on its own; maintenance runs as a user-invoked Pi skill.
 
 ## Consequences
 
@@ -62,6 +77,8 @@ records on its own; maintenance runs as a user-invoked Pi skill.
   built elsewhere.
 - Full-text hits are filtered by user after the index lookup (a 500-hit window), which is fine for a household
   and would need a per-owner index or a vector leg at much larger scale.
+- The shared secret means anyone who can mint a token can act as any user: keep it a deployment secret, keep the service
+  on loopback, and rotate it by restarting both services. A token cannot be revoked before it expires.
 - Tests need a running Neo4j (`docker compose -f docker-compose.dev.yml up -d neo4j`, `pnpm test:knowledge`); without
   `NEO4J_URL` they are skipped with a message. The repository has no CI yet.
 

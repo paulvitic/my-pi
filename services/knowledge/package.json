@@ -8,9 +8,13 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "typecheck": "tsc -p ../../tsconfig.json"
+    "typecheck": "tsc -p ../../tsconfig.json",
+    "start": "node src/main.ts"
   },
   "dependencies": {
-    "neo4j-driver": "^5.28.0"
+    "neo4j-driver": "^5.28.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@my-pi/service-token": "workspace:*",
+    "zod": "^4.0.0"
   }
 }

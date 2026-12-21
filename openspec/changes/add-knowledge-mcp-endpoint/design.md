@@ -24,6 +24,9 @@ Tool handlers validate input, call `PageStore` with the token's user and map err
 ### D6: Transport
 Stateless Streamable HTTP (no server-side MCP session state), so any request stands on its token alone.
 
+### D7: Provenance is set by the service, not claimed by the model
+`kb_write` has no `verified` field and refuses a `human:` author, so a page written through the tools is never marked as confirmed by a person; the default author is `agent`. This keeps the trust tiers in OKF meaningful and is part of the defence against the agent saving something a web page told it to save.
+
 ## Risks
 
 - **Secret leak = full access** → ≥32-byte minimum, loopback default, documented as a deployment secret, rotate by restarting both services.

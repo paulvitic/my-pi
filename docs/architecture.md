@@ -179,10 +179,15 @@ by database or partition is left to this service's design.
 - Integration with Neo4j for graph queries
 - Expose knowledge tools via MCP
 
-**Status:** 🟡 The page store is built (`services/knowledge/`, a library tested against Neo4j): per-user pages, links,
-full-text search, a read-only product scope ([ADR 010](/decisions/010-knowledge-store-and-memory.md)). The MCP endpoint,
-the identity token, session wiring, product seed, memory viewer and maintenance skill are drafted as OpenSpec changes.
-Run the tests with `docker compose -f docker-compose.dev.yml up -d neo4j` and `pnpm test:knowledge`.
+**Status:** 🟡 Built: the page store (per-user pages, links, full-text search, a read-only product scope) and the MCP
+endpoint in `services/knowledge/` ([ADR 010](/decisions/010-knowledge-store-and-memory.md)). The endpoint serves six tools
+(`kb_read`, `kb_search`, `kb_list`, `kb_write`, `kb_deprecate`, `kb_delete`) over Streamable HTTP at `/mcp`; every request
+carries a short-lived signed token (`packages/service-token`) naming the user. Drafted, not built: session wiring and
+approval cards, product seed, memory viewer, lint and the maintenance skill.
+
+**Running it:** `docker compose -f docker-compose.dev.yml up -d neo4j`, then
+`KNOWLEDGE_TOKEN_SECRET=<at least 32 bytes> pnpm start:knowledge` (port 8790, loopback only; `KNOWLEDGE_PORT`,
+`KNOWLEDGE_HOST`, `NEO4J_URL/USER/PASSWORD`). Tests: `pnpm test:knowledge`.
 
 **Technology:** Node.js + Neo4j, MCP protocol
 

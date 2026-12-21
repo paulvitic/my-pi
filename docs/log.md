@@ -2,6 +2,12 @@
 
 ## 2026-12-21
 
+* **Creation**: Added [ADR 010: Knowledge Store and User Memory](/decisions/010-knowledge-store-and-memory.md) for `add-knowledge-store`.
+  It resolves the "database or partition" question left open in [ADR 006](/decisions/006-identity-tenancy-and-browser-control-sessions.md) D6
+  (partition by `userId`), with a note in [ADR 002](/decisions/002-database-choice.md). [Architecture](/architecture.md) section 4 status updated.
+
+## 2026-12-21
+
 * **Creation**: Added [ADR 009: Session Extras](/decisions/009-session-extras.md), which renames the "tools gateway" of
   [ADR 008](/decisions/008-agent-tools-gateway.md) (now superseded; decision unchanged). [Architecture](/architecture.md) 2c and
   [Agent Session Service](/agent-session-service.md) use the new names (`ENABLE_SESSION_EXTRAS`, `session-extras.config.yaml`, `local__<tool>`).

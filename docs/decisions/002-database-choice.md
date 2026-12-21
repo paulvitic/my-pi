@@ -103,7 +103,7 @@ Cramming both into one engine means either awkward graph emulation in SQL or wea
 
 ## Boundaries (Rules for Future Changes)
 
-1. Knowledge MCP owns Neo4j. No other service writes to it.
+1. Knowledge MCP owns Neo4j. No other service writes to it. (The page model and partition are in [ADR 010](/decisions/010-knowledge-store-and-memory.md).)
 2. Session Management owns PostgreSQL. No other service writes to it.
 3. Cross-service data access happens via service APIs, never direct DB queries.
 4. The Connection Manager POC stays in-memory until an audit-retention requirement justifies moving audit logs to Postgres.

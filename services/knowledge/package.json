@@ -1,0 +1,16 @@
+{
+  "name": "@my-pi/knowledge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Per-user knowledge store (OKF-style pages in Neo4j) and, later, the Knowledge MCP service",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ../../tsconfig.json"
+  },
+  "dependencies": {
+    "neo4j-driver": "^5.28.0"
+  }
+}
